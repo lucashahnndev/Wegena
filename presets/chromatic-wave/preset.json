@@ -1,8 +1,0 @@
-{
-  "id": "chromatic-wave",
-  "name": "Chromatic Wave",
-  "description": "Ondas cromáticas em movimento contínuo e fluido",
-  "entrypoint": "builtin",
-  "thumb": null,
-  "tags": ["abstract", "ambient"]
-}

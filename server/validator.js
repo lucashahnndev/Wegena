@@ -13,6 +13,57 @@ const schema = {
     modifiers: ["jitter", "noise", "twist"]
 };
 
+const ENGINE_VERSION = '4.2.0';
+const SCENE_SCRIPT_API_VERSION = '1.0.0';
+
+function parseVersionParts(version) {
+    if (typeof version !== 'string') return null;
+    const match = version.trim().match(/^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/);
+    if (!match) return null;
+    return {
+        major: Number(match[1] || 0),
+        minor: Number(match[2] || 0),
+        patch: Number(match[3] || 0)
+    };
+}
+
+function isVersionCompatible(expectedVersion, currentVersion) {
+    const expected = parseVersionParts(expectedVersion);
+    const current = parseVersionParts(currentVersion);
+    if (!expected || !current) return true;
+    return expected.major === current.major && (
+        current.minor > expected.minor ||
+        (current.minor === expected.minor && current.patch >= expected.patch)
+    );
+}
+
+function resolveSceneScriptModule(moduleValue, exportsValue) {
+    const exported = moduleValue?.exports ?? exportsValue;
+    if (typeof exported === 'function') {
+        return { handler: exported, meta: exported.meta || exported.metadata || null };
+    }
+    if (exported && typeof exported === 'object' && typeof exported.run === 'function') {
+        return {
+            handler: exported.run,
+            meta: exported.meta || exported.metadata || exported.run.meta || null
+        };
+    }
+    throw new Error('Scene script must export a function or an object with run(engine).');
+}
+
+function validateSceneScriptMeta(meta) {
+    if (!meta || typeof meta !== 'object') return;
+    const engineVersion = meta.engineVersion || meta.engine || null;
+    const apiVersion = meta.sceneScriptApiVersion || meta.apiVersion || null;
+
+    if (engineVersion && !isVersionCompatible(engineVersion, ENGINE_VERSION)) {
+        throw new Error(`Scene script expects engine ${engineVersion}, but validator runtime is ${ENGINE_VERSION}`);
+    }
+    if (apiVersion && !isVersionCompatible(apiVersion, SCENE_SCRIPT_API_VERSION)) {
+        throw new Error(`Scene script expects API ${apiVersion}, but validator runtime is ${SCENE_SCRIPT_API_VERSION}`);
+    }
+}
+
 function validate(scene) {
     if (!scene.version) throw new Error("Missing version");
     if (!scene.config) throw new Error("Missing config");
@@ -111,6 +162,9 @@ function validate(scene) {
 }
 
 const getMockEngine = () => ({
+    version: ENGINE_VERSION,
+    sceneScriptApiVersion: SCENE_SCRIPT_API_VERSION,
+    getRuntimeInfo: () => ({ engineVersion: ENGINE_VERSION, sceneScriptApiVersion: SCENE_SCRIPT_API_VERSION }),
     visualState: {
         updaters: [],
         onUpdate: null,
@@ -164,10 +218,9 @@ function validateSceneScriptSource(source) {
     });
     compiled.runInContext(sandbox, { timeout: 1000 });
 
-    const exported = sandbox.module.exports || sandbox.exports;
-    if (typeof exported !== 'function') {
-        throw new Error('Scene script must export a function');
-    }
+    const { handler, meta } = resolveSceneScriptModule(sandbox.module, sandbox.exports);
+    validateSceneScriptMeta(meta);
+    sandbox.module.exports = handler;
 
     // Runtime Validation: Call with mock engine INSIDE the sandbox
     try {

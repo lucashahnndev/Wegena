@@ -6,17 +6,16 @@ Este documento descreve o motor do sistema como ele funciona hoje: engine, super
 
 O Wegena e dividido em quatro blocos:
 
-1. `engine.js`
-2. `controls.js`
-3. `ui.js` e `index.html`
-4. `server_fastapi.py`
-5. `scene_supervisor.py` com `validator.js`
+1. `engine/`
+2. `demo/`
+3. `server/`
+4. recursos compartilhados em `presets/`, `examples/` e `templates/`
 
 Cada bloco tem uma responsabilidade clara, mas o centro do projeto e o engine de particulas.
 
 ## 1. Engine visual
 
-Arquivo principal: `engine.js`
+Arquivo principal: `engine/engine.js`
 
 O `WegenaEngine` e um engine de particulas em Three.js. Ele cria:
 
@@ -89,11 +88,13 @@ O metodo `applySceneScriptSource(scriptSource)`:
 1. cria um `Function(...)`
 2. executa o fonte em runtime
 3. le `module.exports`
-4. exige que o resultado seja uma funcao
-5. limpa parte do estado anterior
-6. chama `handler(this)`
+4. aceita uma funcao ou um objeto com `run(engine)`
+5. le metadados opcionais de versao (`scriptVersion`, `engineVersion`, `sceneScriptApiVersion`)
+6. valida compatibilidade com a versao atual do runtime
+7. limpa parte do estado anterior
+8. chama `handler(this)`
 
-Isso significa que o formato oficial da cena hoje e um modulo CommonJS simples.
+Isso significa que o formato oficial da cena hoje e um modulo CommonJS simples, com metadados opcionais de versao acoplados a funcao exportada.
 
 ### Pontos de biblioteca ja expostos
 
@@ -104,6 +105,7 @@ Hoje o engine ja oferece alguns pontos formais que ajudam no modo biblioteca:
 - `runScript()`
 - `loadSceneScript()`
 - `getRenderSnapshot()`
+- `getRuntimeInfo()`
 - `setControlsManager()`
 - `getControlsManager()`
 - `getPresetRegistry()`
@@ -111,7 +113,7 @@ Hoje o engine ja oferece alguns pontos formais que ajudam no modo biblioteca:
 
 ## 2. Camada de controles
 
-Arquivo principal: `controls.js`
+Arquivo principal: `engine/controls.js`
 
 Essa camada concentra a navegacao base do viewport fora da demo.
 
@@ -131,9 +133,9 @@ A direcao arquitetural e que essa camada vire um ponto opcional de biblioteca co
 
 Arquivos principais:
 
-- `index.html`
-- `ui.js`
-- `style.css`
+- `demo/index.html`
+- `demo/ui.js`
+- `demo/style.css`
 
 A interface entrega tres areas:
 
@@ -163,14 +165,12 @@ A interface entrega tres areas:
 
 ## 4. API FastAPI
 
-Arquivo principal: `server_fastapi.py`
+Arquivo principal: `server/server_fastapi.py`
 
 Entrada canonica de execucao:
 
 - `./run.sh`
-- `python3 server_fastapi.py`
-
-`server.py` permanece apenas como compatibilidade legada e redireciona para o servidor FastAPI canonico.
+- `python3 server/server_fastapi.py`
 
 A API e a camada de orquestracao entre UI, providers e supervisor. Ela nao define o diferencial do produto; ela so expõe e coordena o motor.
 
@@ -223,13 +223,13 @@ A API e a camada de orquestracao entre UI, providers e supervisor. Ela nao defin
 
 ## 5. Supervisor de sessao
 
-Arquivo principal: `scene_supervisor.py`
+Arquivo principal: `server/scene_supervisor.py`
 
 O supervisor cuida da persistencia local. Ele cria e mantem:
 
 - diretório da sessao
 - `memory.json`
-- historico de scripts versionados
+- historico de cenas versionadas como pacote
 - validacao por arquivo
 - diff entre versoes
 
@@ -239,8 +239,14 @@ O supervisor cuida da persistencia local. Ele cria e mantem:
 temp_sessions/<sessionId>/
 ├── memory.json
 └── scenes/
-    ├── v1.scene-script.js
-    ├── v2.scene-script.js
+    ├── v1/
+    │   ├── scene-script.js
+    │   ├── scene-metadata.json
+    │   └── screenshot.png
+    ├── v2/
+    │   ├── scene-script.js
+    │   ├── scene-metadata.json
+    │   └── screenshot.png
     └── ...
 ```
 
@@ -267,8 +273,8 @@ Isso ajuda a iteracao sem depender apenas do ultimo prompt.
 
 Arquivos:
 
-- `validator.js`
-- `script_compiler.js`
+- `server/validator.js`
+- `server/script_compiler.js`
 
 ### `validator.js`
 
@@ -306,7 +312,7 @@ O fluxo da geracao e:
 4. provider responde com JSON
 5. API extrai `script`
 6. supervisor salva nova versao
-7. validator roda `node validator.js`
+7. validator roda `node server/validator.js`
 8. se falhar, a API tenta novamente ate 3 vezes
 9. se passar, a UI recebe e aplica a nova versao
 

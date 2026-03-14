@@ -13,16 +13,14 @@ Ele resume:
 
 A arvore real e canonica do projeto e esta:
 
-- `engine.js`
-- `controls.js`
-- `index.html`
-- `ui.js`
-- `style.css`
-- `server.py`
-- `server_fastapi.py`
+- `engine/`
+- `demo/`
+- `server/`
 - `README.md`
 - `docs/`
 - `presets/`
+- `examples/`
+- `templates/`
 - `temp_sessions/`
 
 Qualquer estrutura paralela so deve ser tratada como referencia e nunca como alvo principal de edicao.
@@ -68,7 +66,7 @@ O erro conceitual mais importante que precisa ser corrigido e:
 
 Arquivo central:
 
-- `engine.js`
+- `engine/engine.js`
 
 Responsabilidade:
 
@@ -109,9 +107,9 @@ Idealmente a demo consome essa camada, em vez de implementa-la diretamente.
 
 Arquivos:
 
-- `index.html`
-- `ui.js`
-- `style.css`
+- `demo/index.html`
+- `demo/ui.js`
+- `demo/style.css`
 
 Responsabilidade:
 
@@ -127,8 +125,7 @@ A demo nao deve ser dona da logica base de navegacao do canvas.
 
 Arquivos:
 
-- `server.py`
-- `server_fastapi.py`
+- `server/server_fastapi.py`
 
 Responsabilidade:
 
@@ -239,7 +236,7 @@ Precisa existir um servidor canonico claro.
 
 ### 8.1 Ajustar
 
-- manter `server_fastapi.py` como entrada principal
+- manter `server/server_fastapi.py` como entrada principal
 - garantir que a interface servida e a da raiz
 - manter isso documentado explicitamente
 
@@ -273,11 +270,10 @@ Arquivos relevantes:
 Ja foi aplicado:
 
 - raiz reforcada como fonte canonica
-- `server_fastapi.py` definido como caminho principal de execucao
-- `server.py` convertido em compatibilidade legada
-- camada inicial de controles extraida para `controls.js`
+- `server/server_fastapi.py` definido como caminho principal de execucao
+- camada inicial de controles extraida para `engine/controls.js`
 - demo atual consumindo a camada de controles
-- `engine.js` com menos acoplamento direto ao browser global
+- `engine/engine.js` com menos acoplamento direto ao browser global
 - viewport reorganizado em status / tools / inspectors
 - fullscreen e studio mode alinhados com a nova hierarquia
 - visual dos cards e inspectors movido em direcao mais profissional
@@ -287,6 +283,7 @@ Proximo foco recomendado:
 - validar visual e responsividade no navegador
 - consolidar docs da API publica do motor e dos controles
 - revisar pendencias reais restantes no lifecycle e no `presetRegistry`
+- consolidar a nova organizacao fisica em toda a documentacao
 
 ### Fase 1. Canonicalizar
 

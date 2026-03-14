@@ -1,4 +1,4 @@
-module.exports = function(engine) {
+function scene(engine) {
   engine.visualState.updaters = [];
   engine.visualState.onUpdate = null;
   engine.visualState.env.rotationSpeed = 0;
@@ -50,4 +50,13 @@ module.exports = function(engine) {
   addCylinderBand(9000, 10, 24, 42, '#c9d4df', 2);
   addCylinderBand(7000, 4, 42, 62, '#d6e1ea', 0);
   addCylinderBand(5000, 18, -34, -28, '#4d5968', 3);
+}
+
+scene.meta = {
+  scriptVersion: '1.0.0',
+  engineVersion: '4.2.0',
+  sceneScriptApiVersion: '1.0.0',
+  label: 'Tower example'
 };
+
+module.exports = scene;

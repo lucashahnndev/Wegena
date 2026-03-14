@@ -45,7 +45,7 @@ Se voce ja sabe exatamente o que quer, pode escrever o `scene script` direto sem
 5. Aguarde a validacao.
 6. Se a cena passar no validator, ela aparece no canvas.
 
-O caminho canonico de subida e `./run.sh` ou `python3 server_fastapi.py`. O `server.py` ficou como entrada legada de compatibilidade.
+O caminho canonico de subida e `./run.sh` ou `python3 server/server_fastapi.py`.
 
 ## Prompts que funcionam bem
 
@@ -118,7 +118,7 @@ O backend espera um JSON assim:
 
 ```json
 {
-  "script": "module.exports = function(engine) { ... }",
+  "script": "function scene(engine) { ... }\nscene.meta = { scriptVersion: '1.0.0', engineVersion: '4.2.0', sceneScriptApiVersion: '1.0.0' };\nmodule.exports = scene;",
   "style_intent": "string",
   "scene_plan": ["item"],
   "design_rationale": "string",

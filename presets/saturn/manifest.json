@@ -1,8 +1,12 @@
 {
   "id": "saturn",
-  "name": "Saturn",
+  "title": "Saturn",
   "description": "Saturno com anéis detalhados, atmosfera e campo de estrelas",
+  "kind": "preset",
+  "format": "script",
   "entrypoint": "script.js",
-  "thumb": null,
+  "engineVersion": "4.2.0",
+  "sceneScriptApiVersion": "1.0.0",
+  "thumbnail": null,
   "tags": ["space", "planets"]
 }

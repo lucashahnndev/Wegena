@@ -109,13 +109,13 @@ Esse ponto e critico para o projeto:
 
 Na arvore canonica do projeto, os arquivos principais sao:
 
-- `engine.js`: motor principal
-- `controls.js`: camada reutilizavel de navegacao do viewport
-- `index.html`: shell da interface atual
-- `ui.js`: logica da demo/interface
-- `style.css`: estilos da interface
-- `server.py` e `server_fastapi.py`: camada de servidor
-- `scene_supervisor.py`: persistencia e versionamento
+- `engine/engine.js`: motor principal
+- `engine/controls.js`: camada reutilizavel de navegacao do viewport
+- `demo/index.html`: shell da interface atual
+- `demo/ui.js`: logica da demo/interface
+- `demo/style.css`: estilos da interface
+- `server/server_fastapi.py`: camada de servidor
+- `server/scene_supervisor.py`: persistencia e versionamento
 - `scene-script.md`: guia do formato de script
 - `engine-api.md`: API real do motor
 - `presets/`: presets reais do sistema
@@ -188,7 +188,7 @@ A IA e uma camada opcional para operar o motor mais rapidamente.
 
 ## Separacao desejada entre motor e demo
 
-Hoje parte da logica ainda esta acoplada demais entre `engine.js` e `ui.js`.
+Hoje parte da logica ainda esta acoplada demais entre `engine/engine.js` e `demo/ui.js`.
 
 A separacao desejada e:
 
@@ -260,17 +260,18 @@ Observacao de estado atual:
 
 - a engine ja reduziu parte do acoplamento direto com `window` e `document`
 - a proxima etapa aqui e consolidar melhor a API publica em documentacao e exemplos
+- a estrutura fisica agora separa engine, demo e server em pastas proprias
 
 ### Controles
 
-- extrair a navegacao do canvas de `ui.js`
+- extrair a navegacao do canvas de `demo/ui.js`
 - criar camada de controles reutilizavel
 - permitir `enable/disable`
 - permitir flags de overlay e render details
 
 Observacao de estado atual:
 
-- a extracao inicial ja existe em `controls.js`
+- a extracao inicial ja existe em `engine/controls.js`
 - a demo atual ja consome essa camada
 - o proximo passo e amadurecer opcoes publicas e documentacao de uso
 
@@ -315,8 +316,8 @@ Ou ainda, de forma mais curta:
 A ordem certa para continuar o trabalho e:
 
 1. consolidar a raiz como unica fonte canonica
-2. fortalecer `engine.js`
-3. extrair controles da `ui.js`
+2. fortalecer `engine/engine.js`
+3. extrair controles da `demo/ui.js`
 4. fazer a demo consumir a camada de controles
 5. reorganizar a UI como tooling surface
 6. consolidar docs e fluxo de biblioteca

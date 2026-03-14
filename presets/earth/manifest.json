@@ -1,8 +1,12 @@
 {
   "id": "earth",
-  "name": "Earth",
+  "title": "Earth",
   "description": "Planeta Terra com continentes, oceanos e atmosfera",
+  "kind": "preset",
+  "format": "script",
   "entrypoint": "scene-script.js",
-  "thumb": null,
+  "engineVersion": "4.2.0",
+  "sceneScriptApiVersion": "1.0.0",
+  "thumbnail": null,
   "tags": ["space", "planets"]
 }

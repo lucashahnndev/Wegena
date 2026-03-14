@@ -13,4 +13,4 @@ fi
 # Activate venv and run
 echo "🌐 Launching Wegena API..."
 source venv/bin/activate
-python3 server_fastapi.py
+python3 server/server_fastapi.py

@@ -5,10 +5,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Wegena Engine | Neural Particle Dynamics</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="/style.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 
+<body>
     <div id="app-shell">
         <div id="view-dashboard">
             <!-- Left Panel: Intelligent Control & Chat -->
@@ -18,7 +19,7 @@
                         <span class="brand-orb"></span>
                         <div class="brand-text">
                             <h1>WEGENA</h1>
-                        <div class="status-label">NEURAL ENGINE v4.2</div>
+                        <div class="status-label" id="engine-version-label">NEURAL ENGINE v4.2.0</div>
                         </div>
                     </div>
                     <div class="header-actions">
@@ -50,36 +51,53 @@
 
                 <!-- Tab: AI Chat -->
                 <div id="chat-tab-ai" class="chat-tab-panel active">
+                    <div class="chat-thread-topbar">
+                        <div class="chat-thread-heading">
+                            <span class="chat-thread-kicker">Workspace</span>
+                            <strong id="chat-thread-title">Current Session</strong>
+                        </div>
+                        <button id="chat-sidebar-toggle" class="chat-sidebar-toggle" type="button" aria-label="Toggle conversations">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="4" width="6" height="16" rx="1"></rect>
+                                <path d="M13 6h8"></path>
+                                <path d="M13 12h8"></path>
+                                <path d="M13 18h8"></path>
+                            </svg>
+                        </button>
+                    </div>
                     <div id="chat-system-layout">
                         <aside id="chat-sidebar">
-                            <div class="sidebar-label">CONVERSATIONS</div>
+                            <div class="chat-sidebar-header">
+                                <div class="sidebar-label">Conversations</div>
+                                <button id="new-chat-btn" class="new-chat-inline" type="button">New</button>
+                            </div>
                             <div id="chat-list">
                                 <div class="chat-item active" data-id="default">
                                     <div class="chat-item-title">Current Session</div>
                                     <div class="chat-item-meta">New project</div>
                                 </div>
                             </div>
-                            <button id="new-chat-btn">+ New Chat</button>
                         </aside>
 
-                        <div id="chat-messages-container">
-                            <div id="chat-messages">
-                                <div class="chat-msg agent">
-                                    <div class="msg-content">Olá! Sou o Agente de Design. Como posso ajudar com a cena hoje?</div>
-                                    <div class="msg-meta">System Initialized</div>
+                        <section id="chat-thread-panel">
+                            <div id="chat-messages-container">
+                                <div id="chat-messages">
+                                    <div class="chat-msg agent">
+                                        <div class="msg-content">Olá! Sou o Agente de Design. Como posso ajudar com a cena hoje?</div>
+                                        <div class="msg-meta">System Initialized</div>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-
-                    <div class="chat-input-area">
-                        <div class="agent-note" id="agent-note">Agente operacional.</div>
-                        <div class="chat-input-row">
-                            <textarea id="ai-prompt" placeholder="Descreva mudanças ou comandos..."></textarea>
-                            <button id="ai-generate-btn" title="Enviar">
-                                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
-                            </button>
-                        </div>
+                            <div class="chat-input-area">
+                                <div class="agent-note" id="agent-note">Agente operacional.</div>
+                                <div class="chat-input-row">
+                                    <textarea id="ai-prompt" placeholder="Descreva mudanças ou comandos..."></textarea>
+                                    <button id="ai-generate-btn" title="Enviar">
+                                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </section>
                     </div>
                 </div>
 
@@ -330,13 +348,13 @@
 
     <canvas id="text-helper-canvas"></canvas>
 
-    <script src="profiler.js"></script>
-    <script src="simulators.js"></script>
-    <script src="engine.js"></script>
-    <script src="controls.js"></script>
-    <script src="presets/solar-system/script.js"></script>
-    <script src="presets/earth/script.js"></script>
-    <script src="ui.js"></script>
+    <script src="/engine/profiler.js"></script>
+    <script src="/engine/simulators.js"></script>
+    <script src="/engine/engine.js"></script>
+    <script src="/engine/controls.js"></script>
+    <script src="/presets/solar-system/script.js"></script>
+    <script src="/presets/earth/script.js"></script>
+    <script src="/ui.js"></script>
 </body>
 
 </html>

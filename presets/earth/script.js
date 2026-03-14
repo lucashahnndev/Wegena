@@ -31,7 +31,7 @@ window.AtlasPresets.generateEarth = function(orb) {
 
     // 2. Load World Map and Process Layers
     const mapImg = new Image();
-    mapImg.src = 'assets/world_map.png';
+    mapImg.src = '/assets/world_map.png';
     mapImg.onload = () => {
         console.log("Realistic Earth: Processing Volumetric Layers...");
         const canvas = document.createElement('canvas');

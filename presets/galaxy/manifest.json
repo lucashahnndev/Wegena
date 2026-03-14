@@ -1,0 +1,12 @@
+{
+  "id": "galaxy",
+  "title": "Galaxy",
+  "description": "Nebulosa espiral com campo estelar e nuvens de gás",
+  "kind": "preset",
+  "format": "script",
+  "entrypoint": "scene-script.js",
+  "engineVersion": "4.2.0",
+  "sceneScriptApiVersion": "1.0.0",
+  "thumbnail": null,
+  "tags": ["space", "ambient"]
+}

@@ -76,4 +76,4 @@ O jeito mais poderoso hoje e:
 
 - [presets/solarSystem.js](file:///home/lucas/Documentos/GitHub/Wegena/presets/solarSystem.js)
 - [presets/earth.js](file:///home/lucas/Documentos/GitHub/Wegena/presets/earth.js)
-- [engine.js](file:///home/lucas/Documentos/GitHub/Wegena/engine.js)
+- [engine/engine.js](file:///home/lucas/Documentos/GitHub/Wegena/engine/engine.js)

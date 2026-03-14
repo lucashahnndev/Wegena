@@ -1,45 +1,41 @@
 # Wegena
 
-Wegena e um motor visual de composicao por particulas. Em vez de tratar particulas como efeito secundario, ele usa pontos, densidade, profundidade e movimento como materia-prima para construir a tela.
+Wegena e uma engine visual de composicao por particulas, orientada a script.
 
-O projeto junta quatro camadas:
+O centro do projeto nao e a IA e nem a demo web. O centro e o runtime visual: um sistema que usa particulas como materia base para construir cena, atmosfera, interface, movimento e volume.
 
-- um engine visual em `engine.js`
-- uma camada de controles de canvas em `controls.js`
-- uma interface web em `index.html`, `ui.js` e `style.css`
-- uma API FastAPI para sessao, presets e controle do motor
-- um supervisor que versiona scripts temporarios e valida cada iteracao
+Hoje o repositorio esta organizado em tres camadas principais:
 
-O diferencial principal nao e a IA. O diferencial e usar particulas como linguagem nativa de composicao visual. A camada de IA existe como uma forma de operar o motor mais rapidamente, mas o centro do sistema e o runtime de particulas.
+- `engine/`: runtime visual e controles reutilizaveis
+- `demo/`: interface oficial que consome o motor
+- `server/`: FastAPI, supervisor de sessao e validacao
 
-## Estado atual do projeto
+Recursos compartilhados continuam fora dessas camadas:
 
-Hoje o projeto funciona melhor como:
+- `presets/`
+- `examples/`
+- `templates/`
+- `docs/`
+- `engine-api.md`
+- `scene-script.md`
 
-- motor experimental para composicao visual baseada em particulas
-- base para pesquisa de interfaces nao tradicionais
-- runtime para cenas, atmosferas, volumes e HUDs construidos como campo visual
+## Posicionamento
 
-## Ideia central
+O Wegena deve ser entendido assim:
 
-No Wegena, a tela nao precisa nascer de blocos, paines e componentes retangulares. Ela pode nascer de:
+- motor primeiro
+- script-first como interface principal de cena
+- demo como consumidor oficial
+- IA como camada opcional de operacao
 
-- densidade
-- gradientes de particulas
-- profundidade espacial
-- materiais
-- comportamento temporal
-- organizacao em camadas
+Isso significa que o projeto nao deve evoluir para um gerador de HTML/React nem para um sistema preso a JSON declarativo estreito. A unidade criativa principal continua sendo um arquivo JavaScript que opera o engine diretamente.
 
-Isso faz com que interface, ambiente e motion deixem de ser coisas separadas e passem a ser parte do mesmo sistema de composicao.
-
-O formato principal de cena nao e JSON declarativo. O formato principal e um arquivo JS que exporta uma funcao:
+Exemplo conceitual:
 
 ```js
-module.exports = function(engine) {
+function scene(engine) {
   engine.setBackground({
     type: 'linear',
-    angle: 180,
     stops: [
       { color: '#020205', pos: 0 },
       { color: '#0b1f3a', pos: 100 }
@@ -49,71 +45,123 @@ module.exports = function(engine) {
   engine.setDensity(70000, false);
   engine.setParticleSize(1.2);
   engine.composeStarfield();
+}
+
+scene.meta = {
+  scriptVersion: '1.0.0',
+  engineVersion: '4.2.0',
+  sceneScriptApiVersion: '1.0.0'
 };
+
+module.exports = scene;
 ```
 
-## Stack
+O formato antigo com `module.exports = function(engine) { ... }` continua aceito, mas o formato oficial agora inclui metadados de versao no proprio script.
 
-- Python 3.12+
-- FastAPI
-- Uvicorn
-- httpx
-- Node.js
-- Three.js via CDN
-- OpenAI ou Gemini como camada opcional de geracao
-
-## Estrutura do repositorio
+## Estrutura
 
 ```text
 .
-├── engine.js                # motor visual de particulas
-├── controls.js              # controles reutilizaveis do viewport
-├── ui.js                    # interacoes da interface e chamadas para a API
-├── index.html               # shell da aplicacao
-├── style.css                # interface
-├── server_fastapi.py        # servidor e API canonicos
-├── server.py                # servidor legado de referencia
-├── scene_supervisor.py      # sessoes, versoes e validacao
-├── validator.js             # valida scripts de cena
-├── script_compiler.js       # compilador legado para scene json
-├── presets/                 # presets e referencias reais
-├── templates/               # template base de cena
-├── examples/                # exemplos de script
-├── temp_sessions/           # artefatos gerados em runtime
-└── docs/                    # documentacao do repositorio
+├── engine/
+│   ├── engine.js
+│   ├── controls.js
+│   ├── profiler.js
+│   └── simulators.js
+├── demo/
+│   ├── index.html
+│   ├── ui.js
+│   ├── style.css
+│   └── assets/
+├── server/
+│   ├── server_fastapi.py
+│   ├── scene_supervisor.py
+│   ├── validator.js
+│   └── script_compiler.js
+├── presets/
+├── examples/
+├── templates/
+├── docs/
+├── engine-api.md
+├── scene-script.md
+├── run.sh
+└── requirements.txt
 ```
+
+## O Que Cada Parte Faz
+
+### `engine/`
+
+Contem o runtime visual e a camada de controles reutilizaveis.
+
+- `engine/engine.js`: camera, renderer, buffers, materiais, lifecycle, scripts e estado visual
+- `engine/controls.js`: orbit, fly, zoom, reset, gizmo, resize e HUD basico do viewport
+
+### `demo/`
+
+Contem a interface oficial do projeto.
+
+- `demo/index.html`: shell da experiencia
+- `demo/ui.js`: sessoes, chat, controles visuais, sincronizacao com o motor
+- `demo/style.css`: linguagem visual da demo
+
+### `server/`
+
+Contem a camada operacional.
+
+- `server/server_fastapi.py`: entrada canonica do backend
+- `server/scene_supervisor.py`: persistencia, versoes e memoria de sessao
+- `server/validator.js`: validacao do scene script
+
+## Pacote De Preset
+
+O loader agora trata preset/scene como pacote com manifesto.
+
+Formato canonico:
+
+```text
+presets/<id>/
+├── manifest.json
+├── scene-script.js | scene.json
+└── screenshot.png
+```
+
+O `manifest.json` define pelo menos:
+
+- `id`
+- `title`
+- `format`
+- `entrypoint`
+- `engineVersion`
+- `sceneScriptApiVersion`
 
 ## Requisitos
 
-Antes de rodar, tenha instalado:
-
 - `python3`
 - `node`
-- `npm` ou ambiente Node equivalente
+- ambiente com suporte a `venv`
 
-## Instalacao rapida
+## Como Rodar
 
-1. Clone o projeto.
-2. Copie `.env.example` para `.env`.
-3. Preencha `GEMINI_API_KEY` ou `OPENAI_API_KEY`.
-4. Rode `./run.sh`.
+Modo rapido:
 
-Se preferir manualmente:
+```bash
+./run.sh
+```
+
+Modo manual:
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-python3 server_fastapi.py
+python3 server/server_fastapi.py
 ```
 
-O app sobe por padrao em `http://localhost:8000`.
+A aplicacao sobe por padrao em `http://localhost:8000`.
 
-`server_fastapi.py` deve ser tratado como a entrada canonica atual. O `server.py` permanece apenas como referencia legada enquanto a consolidacao do repositorio continua.
+## Configuracao
 
-## Configuracao de ambiente
-
-Exemplo minimo:
+Exemplo minimo de `.env`:
 
 ```env
 AI_PROVIDER=gemini
@@ -122,7 +170,7 @@ OPENAI_API_KEY=
 OPENAI_MODEL=gpt-4o-mini
 OPENAI_MODELS=gpt-4o-mini,gpt-4o
 
-GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_API_KEY=
 GEMINI_MODEL=gemini-2.5-flash
 GEMINI_MODELS=gemini-2.5-flash,gemini-2.5-pro
 ```
@@ -130,24 +178,22 @@ GEMINI_MODELS=gemini-2.5-flash,gemini-2.5-pro
 Observacoes:
 
 - o backend so aceita modelos listados em `OPENAI_MODELS` e `GEMINI_MODELS`
-- `gemini-2.0-flash` nao deve mais ser usado neste projeto
 - se o provider default for `gemini`, basta preencher `GEMINI_API_KEY`
 
-## Como usar agora
+## Fluxo Atual
 
-1. Abra a aplicacao no navegador.
-2. Crie uma nova conversa.
-3. Digite um prompt descrevendo a composicao, cena ou alteracao visual.
-4. O backend gera um `scene script`, valida e aplica no canvas.
-5. Cada iteracao vira uma nova versao dentro de `temp_sessions/<sessionId>/scenes/`.
+1. A demo abre em `demo/index.html`, servida pelo FastAPI.
+2. A UI cria ou recupera uma sessao.
+3. Um prompt vai para `/api/ai/scene`.
+4. O backend monta contexto com `engine-api.md` e `scene-script.md`.
+5. O provider retorna um scene script em JS.
+6. O supervisor salva a nova versao em `temp_sessions/`.
+7. `server/validator.js` valida o script.
+8. Se estiver valido, a demo aplica o script no engine.
 
-Exemplos de prompt:
+Sem IA, o projeto continua util: o motor aceita scene scripts escritos manualmente.
 
-- `crie uma cena espacial com aneis, poeira azul e um nucleo brilhante`
-- `transforme isso em uma interface holografica verde com camadas foreground e background`
-- `deixe a camera mais fechada, aumente densidade e use material crystal nas bordas`
-
-## Endpoints principais
+## Endpoints Principais
 
 - `GET /api/ai/config`
 - `GET /api/session/list`
@@ -158,43 +204,26 @@ Exemplos de prompt:
 - `POST /api/session/metadata`
 - `POST /api/ai/scene`
 
-Exemplo de geracao:
+## Estado Atual
 
-```bash
-curl -X POST http://localhost:8000/api/ai/scene \
-  -H "Content-Type: application/json" \
-  -d '{
-    "sessionId": "sua-sessao",
-    "prompt": "crie uma interface orbital com glow ciano e leitura clara",
-    "provider": "gemini",
-    "model": "gemini-2.5-flash"
-  }'
-```
+Hoje o repositorio ja esta mais proximo de um modelo “engine + demo”:
 
-## Como o sistema funciona
+- o runtime visual esta separado em `engine/`
+- a demo esta isolada em `demo/`
+- o servidor canonico esta em `server/server_fastapi.py`
+- a camada de controles ja nao mora mais dentro da UI
 
-Resumo do pipeline:
+O que ainda falta para tratar isso como uma biblioteca formalizada:
 
-1. A UI envia `prompt` e `sessionId` para `/api/ai/scene`.
-2. O backend monta um prompt de sistema com `engine-api.md` e `scene-script.md`.
-3. O provider retorna JSON com `script` e memoria resumida da iteracao.
-4. O `SceneSupervisor` salva uma nova versao do script.
-5. O `validator.js` executa o script em sandbox com um engine fake.
-6. Se passar, o script e aplicado no navegador com `engine.applySceneScriptSource(...)`.
+- consolidar melhor a API publica do engine e dos controles
+- definir um entrypoint de biblioteca mais explicito
+- validar melhor alguns pontos de lifecycle e runtime fora da demo
 
-Se voce nao quiser usar IA, ainda assim a parte central do projeto continua valida: o motor aceita `scene scripts` escritos manualmente.
+## Documentacao
 
-## Documentacao incluida
-
-- `docs/uso-com-ia.md`: guia simples para operar o motor usando a camada atual de IA
-- `docs/arquitetura-do-motor.md`: detalhes do engine, supervisor e pipeline
-- `engine-api.md`: superficie real da API do engine
-- `scene-script.md`: convencoes do formato de script
-
-## Proximos passos recomendados para o repositorio
-
-- adicionar screenshots ou GIFs da interface
-- criar testes automatizados para endpoints de sessao
-- padronizar um nome definitivo para o engine e o produto
-- adicionar uma licenca
-- publicar presets de referencia mais completos
+- `docs/arquitetura-do-motor.md`
+- `docs/uso-com-ia.md`
+- `engine-api.md`
+- `scene-script.md`
+- `MAPA-DE-AJUSTE.md`
+- `CONTEXTO-DO-PROJETO.md`

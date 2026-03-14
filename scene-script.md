@@ -31,7 +31,7 @@ Ela nao substitui o script; ela guia a proxima edicao.
 
 ## Linguagem visual extraida dos presets atuais
 
-Com base em [presets/solarSystem.js](/home/lucas/Documentos/atlas%20orb/presets/solarSystem.js) e [presets/earth.js](/home/lucas/Documentos/atlas%20orb/presets/earth.js):
+Com base em `presets/solar-system/script.js` e `presets/earth/script.js`:
 
 - cenas fortes usam camadas
 - o fundo importa tanto quanto os objetos
@@ -70,10 +70,10 @@ Regras praticas:
 
 ## Formato do Scene Script
 
-O script deve exportar uma funcao:
+O formato oficial exporta uma funcao com metadados:
 
 ```js
-module.exports = function(engine) {
+function scene(engine) {
   engine.setBackground({
     type: 'linear',
     angle: 180,
@@ -92,8 +92,24 @@ module.exports = function(engine) {
 
   engine.composeStarfield();
   engine.composeOrb({ radius: 22, color: '#8b5a3c', offset: { x: 0, y: -12, z: 0 } });
+}
+
+scene.meta = {
+  scriptVersion: '1.0.0',
+  engineVersion: '4.2.0',
+  sceneScriptApiVersion: '1.0.0',
+  label: 'nome opcional da cena'
 };
+
+module.exports = scene;
 ```
+
+Compatibilidade:
+
+- scripts antigos que exportam apenas a funcao ainda funcionam
+- `engineVersion` indica a versao minima compativel da engine dentro da mesma major
+- `sceneScriptApiVersion` indica a versao minima da superficie de script
+- `scriptVersion` identifica a versao do proprio arquivo/cena
 
 ## API preferida
 

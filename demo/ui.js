@@ -8,13 +8,20 @@ function initAtlasUI(engine) {
     const btnFullscreen = document.getElementById('btn-fullscreen');
     const btnReset = document.getElementById('btn-reset');
     const themeToggle = document.getElementById('theme-toggle');
+    const engineVersionLabel = document.getElementById('engine-version-label');
+    const chatTabAi = document.getElementById('chat-tab-ai');
+    const chatThreadTitle = document.getElementById('chat-thread-title');
+    const chatSidebarToggle = document.getElementById('chat-sidebar-toggle');
     const chatList = document.getElementById('chat-list');
     const newChatBtn = document.getElementById('new-chat-btn');
-    
-    // UI Selectors for Sidebar (manual controls)
-    const sidebarToggle = document.getElementById('sidebar-toggle');
+    const chatPanel = document.getElementById('chat-panel');
     
     // Theme Management
+    const runtimeInfo = engine.getRuntimeInfo?.() || {};
+    if (engineVersionLabel) {
+        engineVersionLabel.textContent = `NEURAL ENGINE v${runtimeInfo.engineVersion || engine.version || '4.2.0'}`;
+    }
+
     let isLightTheme = false;
     themeToggle?.addEventListener('click', () => {
         isLightTheme = !isLightTheme;
@@ -30,6 +37,77 @@ function initAtlasUI(engine) {
     // Chat History Management
     let chats = {};
     let activeChatId = 'default';
+    const pendingFileScreenshots = new Set();
+    const presetScreenshotTimers = new Map();
+
+    const buildPresetSourcePath = (preset) => {
+        if (!preset?.id || !preset?.entrypoint || preset.format === 'builtin') return null;
+        return `/presets/${preset.id}/${preset.entrypoint}`;
+    };
+
+    const captureFileScreenshotIfMissing = async (sourcePath, options = {}) => {
+        if (!sourcePath || pendingFileScreenshots.has(sourcePath)) return;
+        pendingFileScreenshots.add(sourcePath);
+
+        try {
+            const capture = await engine.captureScreenshotOnNextSettle({
+                threshold: 0.45,
+                timeoutMs: 8000,
+                minElapsedMs: 1500,
+                minFrames: 14,
+                stableFrames: 18,
+                captureOnTimeout: true
+            });
+            if (!capture?.dataUrl) return;
+
+            const resp = await fetch('/api/file/screenshot', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sourcePath,
+                    imageDataUrl: capture.dataUrl,
+                    force: !!options.force
+                })
+            });
+
+            if (!resp.ok) {
+                const payload = await resp.text();
+                throw new Error(payload || 'Failed to persist screenshot');
+            }
+        } catch (error) {
+            console.error('File screenshot capture failed:', sourcePath, error);
+        } finally {
+            pendingFileScreenshots.delete(sourcePath);
+        }
+    };
+
+    const schedulePresetFallbackScreenshot = (preset) => {
+        const sourcePath = buildPresetSourcePath(preset);
+        if (!sourcePath) return;
+
+        const existingTimer = presetScreenshotTimers.get(sourcePath);
+        if (existingTimer) {
+            clearTimeout(existingTimer);
+        }
+
+        const timerId = window.setTimeout(() => {
+            presetScreenshotTimers.delete(sourcePath);
+            captureFileScreenshotIfMissing(sourcePath, { force: true });
+        }, 40000);
+
+        presetScreenshotTimers.set(sourcePath, timerId);
+    };
+
+    window.addEventListener('fileSceneLoaded', (event) => {
+        const sourcePath = event.detail?.sourcePath;
+        if (!sourcePath) return;
+        const existingTimer = presetScreenshotTimers.get(sourcePath);
+        if (existingTimer) {
+            clearTimeout(existingTimer);
+            presetScreenshotTimers.delete(sourcePath);
+        }
+        captureFileScreenshotIfMissing(sourcePath, { force: true });
+    });
 
     const loadSessionsFromServer = async () => {
         try {
@@ -42,7 +120,8 @@ function initAtlasUI(engine) {
                     chats[session.sessionId] = {
                         title: session.title,
                         messages: [], // To be loaded on demand or if needed
-                        state: null
+                        state: null,
+                        sceneInfo: session.currentScene || null
                     };
                     renderChatItem(session.sessionId, chats[session.sessionId]);
                 });
@@ -76,6 +155,13 @@ function initAtlasUI(engine) {
     const renderMessages = (id) => {
         if (!chatMessages) return;
         chatMessages.innerHTML = '';
+        const sceneInfo = chats[id]?.sceneInfo || null;
+        if (sceneInfo) {
+            const sceneEl = document.createElement('div');
+            sceneEl.className = 'chat-msg agent chat-scene-flow';
+            sceneEl.innerHTML = renderChatSceneCardMarkup(sceneInfo, chats[id]?.title || 'Current Session');
+            chatMessages.appendChild(sceneEl);
+        }
         const messages = chats[id]?.messages || [];
         messages.forEach(msgData => {
             const msgEl = document.createElement('div');
@@ -143,6 +229,9 @@ function initAtlasUI(engine) {
                         const scriptResp = await fetch(targetV.path);
                         const scriptText = await scriptResp.text();
                         engine.applySceneScriptSource(scriptText);
+                        captureFileScreenshotIfMissing(targetV.path);
+                        chats[id].sceneInfo = targetV;
+                        renderMessages(id);
                         setAgentNote(`Scene v${msgData.version} loaded.`);
                     }
                 };
@@ -154,6 +243,34 @@ function initAtlasUI(engine) {
         
         const container = document.getElementById('chat-messages-container');
         if (container) container.scrollTop = container.scrollHeight;
+    };
+
+    const renderChatSceneCardMarkup = (sceneInfo, sessionTitle = 'Current Session') => {
+        const sceneLabel = sceneInfo?.meta?.label || sceneInfo?.meta?.title || sessionTitle || 'Current Scene';
+        const sceneDescription = sceneInfo?.meta?.description || 'Cena atual da sessao.';
+        const sceneThumb = sceneInfo?.screenshot || sceneInfo?.meta?.screenshot || null;
+        const sceneVersion = sceneInfo?.version ? `v${sceneInfo.version}` : 'draft';
+
+        const thumbHtml = sceneThumb
+            ? `<img src="${sceneThumb}" alt="${sceneLabel}" />`
+            : `<div class="preset-card-thumb-placeholder">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="4"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>
+                    <span>SCENE</span>
+               </div>`;
+
+        return `
+            <div class="preset-card scene-workspace-card" data-scene-version="${sceneVersion}">
+                <div class="preset-card-thumb">${thumbHtml}</div>
+                <div class="preset-card-info">
+                    <div class="scene-workspace-meta">
+                        <span class="scene-workspace-kicker">Current Scene</span>
+                        <span class="scene-workspace-version">${sceneVersion}</span>
+                    </div>
+                    <div class="preset-card-name">${sceneLabel}</div>
+                    <div class="preset-card-desc">${sceneDescription}</div>
+                </div>
+            </div>
+        `;
     };
 
     const createNewChat = () => {
@@ -172,11 +289,16 @@ function initAtlasUI(engine) {
         activeChatId = id;
         currentSessionId = id.startsWith('pending-') ? null : id;
         localStorage.setItem('wegena_last_session_id', id);
+        if (chatThreadTitle) {
+            chatThreadTitle.textContent = chats[id]?.title || 'Current Session';
+        }
         
         document.querySelectorAll('.chat-item').forEach(i => i.classList.toggle('active', i.dataset.id === id));
         
         if (id.startsWith('pending-')) {
             chatMessages.innerHTML = '';
+            if (chatThreadTitle) chatThreadTitle.textContent = 'New Scene';
+            chats[id].sceneInfo = null;
             setAgentNote('Pronto para criar.');
             return;
         }
@@ -222,10 +344,15 @@ function initAtlasUI(engine) {
                 }
                 
                 chats[id].messages = msgs;
+                chats[id].sceneInfo = state.currentScene || null;
                 renderMessages(id);
+                if (chatThreadTitle) chatThreadTitle.textContent = chats[id].title || 'Current Session';
                 
                 if (state.script) {
                     engine.applySceneScriptSource(state.script);
+                    if (state.scriptPath) {
+                        captureFileScreenshotIfMissing(state.scriptPath);
+                    }
                 }
                 
                 // Restore Environment
@@ -241,6 +368,21 @@ function initAtlasUI(engine) {
     };
 
     newChatBtn?.addEventListener('click', createNewChat);
+
+    const syncChatSidebarUi = () => {
+        const collapsed = chatTabAi?.classList.contains('sessions-collapsed');
+        chatPanel?.classList.toggle('sessions-collapsed', !!collapsed);
+        if (chatSidebarToggle) {
+            chatSidebarToggle.setAttribute('aria-label', collapsed ? 'Expand conversations' : 'Collapse conversations');
+            chatSidebarToggle.classList.toggle('active', !collapsed);
+        }
+    };
+
+    chatSidebarToggle?.addEventListener('click', () => {
+        chatTabAi?.classList.toggle('sessions-collapsed');
+        syncChatSidebarUi();
+        scheduleViewportResize();
+    });
 
     const setAiStatus = (text, state = 'idle') => {
         if (!aiStatusLabel) return;
@@ -323,8 +465,19 @@ function initAtlasUI(engine) {
             const panelId = btn.dataset.panel;
             const panel = document.getElementById(panelId);
             if (panel) {
+                const willMinimize = !panel.classList.contains('minimized');
+                if (!willMinimize) {
+                    document.querySelectorAll('.studio-panel').forEach((otherPanel) => {
+                        if (otherPanel !== panel) {
+                            otherPanel.classList.add('minimized');
+                            const otherToggle = otherPanel.querySelector('.btn-panel-toggle');
+                            if (otherToggle) otherToggle.textContent = '+';
+                        }
+                    });
+                }
                 panel.classList.toggle('minimized');
                 btn.textContent = panel.classList.contains('minimized') ? '+' : '—';
+                scheduleViewportResize();
             }
         });
     });
@@ -333,15 +486,22 @@ function initAtlasUI(engine) {
         button.addEventListener('click', () => {
             const panel = button.closest('.studio-panel');
             if (!panel) return;
+            document.querySelectorAll('.studio-panel').forEach((otherPanel) => {
+                if (otherPanel !== panel) {
+                    otherPanel.classList.add('minimized');
+                    const otherToggle = otherPanel.querySelector('.btn-panel-toggle');
+                    if (otherToggle) otherToggle.textContent = '+';
+                }
+            });
             panel.classList.remove('minimized');
             const toggleButton = panel.querySelector('.btn-panel-toggle');
             if (toggleButton) toggleButton.textContent = '—';
+            scheduleViewportResize();
         });
     });
 
     // Dashboard Resizer Logic
     const resizer = document.getElementById('dashboard-resizer');
-    const chatPanel = document.getElementById('chat-panel');
     let isResizing = false;
 
     resizer?.addEventListener('mousedown', (e) => {
@@ -448,6 +608,14 @@ function initAtlasUI(engine) {
             applyScriptToEngine(result.script);
             const rationale = result.memory?.design_rationale || 'Cena atualizada.';
             addChatMessage(rationale, 'agent', result.version, result.script);
+            chats[activeChatId].sceneInfo = {
+                version: result.version,
+                meta: {
+                    label: chats[activeChatId]?.title || 'Current Scene',
+                    description: rationale
+                }
+            };
+            renderMessages(activeChatId);
             setAiStatus('perfeito', 'success');
             setAgentNote('Cena aplicada com sucesso.');
 
@@ -570,6 +738,8 @@ function initAtlasUI(engine) {
                     const grid = document.getElementById('preset-cards-grid');
                     if (grid && grid.childElementCount === 0) initPresetsTab();
                 }
+
+                scheduleViewportResize();
             });
         });
     };
@@ -598,9 +768,11 @@ function initAtlasUI(engine) {
                 const card = document.createElement('div');
                 card.className = 'preset-card';
                 card.dataset.preset = preset.id;
+                const presetTitle = preset.title || preset.name || preset.id;
+                const presetThumb = preset.thumbnail || preset.thumb;
 
-                const thumbHtml = preset.thumb
-                    ? `<img src="${preset.thumb}" alt="${preset.name}" />`
+                const thumbHtml = presetThumb
+                    ? `<img src="${presetThumb}" alt="${presetTitle}" />`
                     : `<div class="preset-card-thumb-placeholder">
                             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
                             <span>NO PREVIEW</span>
@@ -609,7 +781,7 @@ function initAtlasUI(engine) {
                 card.innerHTML = `
                     <div class="preset-card-thumb">${thumbHtml}</div>
                     <div class="preset-card-info">
-                        <div class="preset-card-name">${preset.name}</div>
+                        <div class="preset-card-name">${presetTitle}</div>
                         <div class="preset-card-desc">${preset.description || ''}</div>
                     </div>
                 `;
@@ -618,7 +790,8 @@ function initAtlasUI(engine) {
                     document.querySelectorAll('.preset-card').forEach(c => c.classList.remove('active'));
                     card.classList.add('active');
                     engine.applyPreset(preset.id);
-                    setAgentNote(`Preset '${preset.name}' aplicado.`);
+                    schedulePresetFallbackScreenshot(preset);
+                    setAgentNote(`Preset '${presetTitle}' aplicado.`);
                 });
 
                 grid.appendChild(card);
@@ -743,6 +916,7 @@ function initAtlasUI(engine) {
     };
     updatePerfUI();
     syncViewportModeUi();
+    syncChatSidebarUi();
 
     window.addEventListener('engineModeChanged', (e) => {
         if (perfMode) perfMode.textContent = e.detail.mode;

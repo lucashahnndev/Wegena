@@ -1,4 +1,4 @@
-module.exports = function(scene) {
+function sceneScript(scene) {
   scene.background({
     type: 'radial',
     stops: [
@@ -36,4 +36,13 @@ module.exports = function(scene) {
   // Taillights
   scene.sphere({ budget: 0.02, radius: 2, color: '#ff1111', offset: { x: 15, y: 1, z: 4 }, material: 0 });
   scene.sphere({ budget: 0.02, radius: 2, color: '#ff1111', offset: { x: 15, y: 1, z: -4 }, material: 0 });
+}
+
+sceneScript.meta = {
+  scriptVersion: '1.0.0',
+  engineVersion: '4.2.0',
+  sceneScriptApiVersion: '1.0.0',
+  label: 'Live preset'
 };
+
+module.exports = sceneScript;

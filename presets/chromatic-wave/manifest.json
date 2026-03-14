@@ -1,0 +1,12 @@
+{
+  "id": "chromatic-wave",
+  "title": "Chromatic Wave",
+  "description": "Ondas cromáticas em movimento contínuo e fluido",
+  "kind": "preset",
+  "format": "script",
+  "entrypoint": "scene-script.js",
+  "engineVersion": "4.2.0",
+  "sceneScriptApiVersion": "1.0.0",
+  "thumbnail": null,
+  "tags": ["abstract", "ambient"]
+}

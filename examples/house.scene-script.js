@@ -1,4 +1,4 @@
-module.exports = function(engine) {
+function scene(engine) {
   engine.visualState.updaters = [];
   engine.visualState.onUpdate = null;
   engine.visualState.env.rotationSpeed = 0.002;
@@ -89,4 +89,13 @@ module.exports = function(engine) {
   paint(...tree2Trunk, '#6b4328', 3);
   const tree2Crown = fillSphere(8000, 10, { x: -34, y: 3, z: -6 });
   paint(...tree2Crown, '#4c9341', 3);
+}
+
+scene.meta = {
+  scriptVersion: '1.0.0',
+  engineVersion: '4.2.0',
+  sceneScriptApiVersion: '1.0.0',
+  label: 'House example'
 };
+
+module.exports = scene;

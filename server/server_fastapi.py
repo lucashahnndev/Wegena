@@ -3,6 +3,8 @@ import json
 import logging
 import socket
 import asyncio
+import base64
+import binascii
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
@@ -15,7 +17,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from scene_supervisor import SceneSupervisor
 
 # --- CONFIGURATION ---
-ROOT = Path(__file__).resolve().parent
+SERVER_ROOT = Path(__file__).resolve().parent
+ROOT = SERVER_ROOT.parent
+DEMO_ROOT = ROOT / "demo"
+ENGINE_ROOT = ROOT / "engine"
 PORT = int(os.environ.get("PORT", 8000))
 OPENAI_URL = "https://api.openai.com/v1/responses"
 GEMINI_URL_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
@@ -129,6 +134,65 @@ def resolve_model(provider: str, requested_model: Optional[str] = None) -> str:
     if model not in available:
         raise HTTPException(status_code=400, detail=f"Modelo nao permitido para {provider}: {model}")
     return model
+
+def resolve_public_source_path(public_path: str) -> Path:
+    if not public_path:
+        raise HTTPException(status_code=400, detail="Missing sourcePath")
+
+    clean_path = public_path.split("?", 1)[0]
+    mappings = {
+        "/temp_sessions/": ROOT / "temp_sessions",
+        "/presets/": ROOT / "presets",
+        "/examples/": ROOT / "examples",
+        "/templates/": ROOT / "templates"
+    }
+
+    for prefix, base_dir in mappings.items():
+        if clean_path.startswith(prefix):
+            relative_path = clean_path[len(prefix):]
+            file_path = (base_dir / relative_path).resolve()
+            if not str(file_path).startswith(str(base_dir.resolve())):
+                break
+            return file_path
+
+    raise HTTPException(status_code=400, detail=f"Unsupported sourcePath: {public_path}")
+
+def build_public_asset_path(file_path: Path) -> str:
+    resolved = file_path.resolve()
+    root_resolved = ROOT.resolve()
+    try:
+        relative = resolved.relative_to(root_resolved)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Path outside project root: {file_path}") from exc
+    return f"/{relative.as_posix()}?ts={int(file_path.stat().st_mtime)}"
+
+def try_parse_session_scene_source(source_path: Path) -> Optional[Dict[str, Any]]:
+    try:
+        relative = source_path.resolve().relative_to((ROOT / "temp_sessions").resolve())
+    except ValueError:
+        return None
+
+    parts = relative.parts
+    if len(parts) >= 4 and parts[1] == "scenes" and parts[2].startswith("v") and parts[2][1:].isdigit():
+        return {
+            "sessionId": parts[0],
+            "version": int(parts[2][1:]),
+            "filename": parts[3]
+        }
+    return None
+
+def resolve_package_screenshot_path(source_path: Path) -> Path:
+    scene_source = try_parse_session_scene_source(source_path)
+    if scene_source:
+        return SUPERVISOR._version_screenshot_path(scene_source["sessionId"], scene_source["version"])
+
+    if source_path.parent and (source_path.parent / "manifest.json").exists():
+        return source_path.parent / "screenshot.png"
+
+    if source_path.parent and source_path.name in {"scene-script.js", "script.js", "scene.json"}:
+        return source_path.parent / "screenshot.png"
+
+    return source_path.with_suffix(".png")
 
 def extract_text(response_data):
     if "output_text" in response_data:
@@ -379,6 +443,52 @@ async def update_metadata(payload: Dict[str, Any] = Body(...)):
     SUPERVISOR.write_memory(session_id, memory)
     return JSONResponse(content={"sessionId": session_id, "updated": True})
 
+@app.post("/api/file/screenshot")
+async def save_file_screenshot(payload: Dict[str, Any] = Body(...)):
+    source_path = resolve_public_source_path(payload.get("sourcePath"))
+    image_data_url = payload.get("imageDataUrl") or ""
+    scene_source = try_parse_session_scene_source(source_path)
+    force = bool(payload.get("force"))
+
+    if not source_path.exists():
+        raise HTTPException(status_code=404, detail=f"Source file not found: {source_path.name}")
+
+    screenshot_path = resolve_package_screenshot_path(source_path)
+    if screenshot_path.exists() and not force:
+        return JSONResponse(content={
+            "sourcePath": payload.get("sourcePath"),
+            "screenshot": build_public_asset_path(screenshot_path),
+            "created": False
+        })
+
+    if not image_data_url.startswith("data:image/png;base64,"):
+        raise HTTPException(status_code=400, detail="imageDataUrl must be a PNG data URL")
+
+    try:
+        image_bytes = base64.b64decode(image_data_url.split(",", 1)[1], validate=True)
+    except (IndexError, binascii.Error) as exc:
+        raise HTTPException(status_code=400, detail="Invalid base64 PNG payload") from exc
+
+    screenshot_path.parent.mkdir(parents=True, exist_ok=True)
+    screenshot_path.write_bytes(image_bytes)
+
+    if scene_source:
+        metadata = SUPERVISOR._read_scene_metadata(scene_source["sessionId"], scene_source["version"])
+        metadata["version"] = scene_source["version"]
+        metadata["updatedAt"] = SUPERVISOR._now_iso()
+        metadata["script"] = metadata.get("script") or {
+            "path": payload.get("sourcePath"),
+            "filename": scene_source["filename"]
+        }
+        metadata["screenshot"] = build_public_asset_path(screenshot_path)
+        SUPERVISOR._write_scene_metadata(scene_source["sessionId"], scene_source["version"], metadata)
+
+    return JSONResponse(content={
+        "sourcePath": payload.get("sourcePath"),
+        "screenshot": build_public_asset_path(screenshot_path),
+        "created": True
+    })
+
 @app.post("/api/ai/scene")
 async def ai_scene(payload: Dict[str, Any] = Body(...)):
     session_id = payload.get("sessionId")
@@ -392,10 +502,12 @@ async def ai_scene(payload: Dict[str, Any] = Body(...)):
     return JSONResponse(content=result, status_code=200 if result.get("valid") else 422)
 
 # --- STATIC FILES ---
+app.mount("/engine", StaticFiles(directory=str(ENGINE_ROOT)), name="engine")
+app.mount("/assets", StaticFiles(directory=str(DEMO_ROOT / "assets")), name="assets")
 app.mount("/presets", StaticFiles(directory=str(ROOT / "presets")), name="presets")
 app.mount("/examples", StaticFiles(directory=str(ROOT / "examples")), name="examples")
 app.mount("/temp_sessions", StaticFiles(directory=str(ROOT / "temp_sessions")), name="sessions")
-app.mount("/", StaticFiles(directory=str(ROOT), html=True), name="static")
+app.mount("/", StaticFiles(directory=str(DEMO_ROOT), html=True), name="static")
 
 if __name__ == "__main__":
     import uvicorn

@@ -1,8 +1,12 @@
 {
   "id": "house",
-  "name": "House",
+  "title": "House",
   "description": "Casa no campo com árvores, cerca, vaca animada e céu azul",
+  "kind": "preset",
+  "format": "script",
   "entrypoint": "script.js",
-  "thumb": null,
+  "engineVersion": "4.2.0",
+  "sceneScriptApiVersion": "1.0.0",
+  "thumbnail": null,
   "tags": ["nature", "scene"]
 }

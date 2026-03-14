@@ -209,12 +209,15 @@ function compileSceneScript(scriptSource) {
     const wrapped = new vm.Script(scriptSource, { timeout: 1000, filename: 'scene-script.generated.js' });
     wrapped.runInContext(sandbox, { timeout: 1000 });
 
-    const exported = sandbox.module.exports || sandbox.exports;
-    if (typeof exported !== 'function') {
-        throw new Error('Scene script must export a function');
+    const exported = sandbox.module.exports ?? sandbox.exports;
+    const handler = typeof exported === 'function'
+        ? exported
+        : (exported && typeof exported === 'object' && typeof exported.run === 'function' ? exported.run : null);
+    if (!handler) {
+        throw new Error('Scene script must export a function or an object with run(scene).');
     }
 
-    exported(builder);
+    handler(builder);
     const scene = builder.build();
     validate(scene);
     return scene;

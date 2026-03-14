@@ -1,6 +1,31 @@
 /**
  * WegenaEngine - High-performance GPGPU Particle Core
  */
+const WEGENA_ENGINE_VERSION = '4.2.0';
+const WEGENA_SCENE_SCRIPT_API_VERSION = '1.0.0';
+
+function parseVersionParts(version) {
+    if (typeof version !== 'string') return null;
+    const match = version.trim().match(/^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/);
+    if (!match) return null;
+    return {
+        raw: version.trim(),
+        major: Number(match[1] || 0),
+        minor: Number(match[2] || 0),
+        patch: Number(match[3] || 0)
+    };
+}
+
+function isVersionCompatible(expectedVersion, currentVersion) {
+    const expected = parseVersionParts(expectedVersion);
+    const current = parseVersionParts(currentVersion);
+    if (!expected || !current) return true;
+    return expected.major === current.major && (
+        current.minor > expected.minor ||
+        (current.minor === expected.minor && current.patch >= expected.patch)
+    );
+}
+
 class WegenaEngine {
     constructor(container, options = {}) {
         this.container = container;
@@ -15,6 +40,10 @@ class WegenaEngine {
         this.cancelFrame = options.cancelFrame || this.globalObject.cancelAnimationFrame?.bind(this.globalObject) || clearTimeout;
         this.controlsManager = null;
         this.presetRegistry = options.presetRegistry || this.globalObject.ParticlePresets || this.globalObject.AtlasPresets || {};
+        this.version = options.version || WEGENA_ENGINE_VERSION;
+        this.sceneScriptApiVersion = options.sceneScriptApiVersion || WEGENA_SCENE_SCRIPT_API_VERSION;
+        this.sceneLoadRevision = 0;
+        this.pendingSettleRequests = [];
         this.config = {
             particleCount: options.particleCount || 5000000, 
             activeCount: options.activeCount || 50000,   
@@ -59,6 +88,12 @@ class WegenaEngine {
                 },
                 keys: {}, // Track keyboard state
                 velocity: new THREE.Vector3(0, 0, 0)
+            },
+            settle: {
+                error: Infinity,
+                sampledParticles: 0,
+                stableFrames: 0,
+                sceneRevision: 0
             },
             env: { rotation: 0, rotationSpeed: 0 },
             updaters: [],
@@ -544,6 +579,9 @@ class WegenaEngine {
     getRenderSnapshot() {
         const nav = this.visualState.navigation;
         return {
+            engineVersion: this.version,
+            sceneScriptApiVersion: this.sceneScriptApiVersion,
+            sceneRevision: this.sceneLoadRevision,
             density: this.config.activeCount,
             particleCount: this.config.particleCount,
             particleSize: this.matUniforms?.u_size?.value ?? null,
@@ -554,8 +592,210 @@ class WegenaEngine {
             lineConnectionsEnabled: !!this.linesEnabled,
             simulatorMode: this.visualState.mode || 'cpu',
             viewport: this._getViewportSize(),
-            controls: this.controlsManager?.getState?.() || null
+            controls: this.controlsManager?.getState?.() || null,
+            settle: { ...this.visualState.settle }
         };
+    }
+
+    getRuntimeInfo() {
+        return {
+            engineVersion: this.version,
+            sceneScriptApiVersion: this.sceneScriptApiVersion
+        };
+    }
+
+    _now() {
+        return this.globalObject?.performance?.now?.() ?? Date.now();
+    }
+
+    _beginSceneRevision() {
+        this.sceneLoadRevision += 1;
+        this.visualState.settle = {
+            error: Infinity,
+            sampledParticles: 0,
+            stableFrames: 0,
+            sceneRevision: this.sceneLoadRevision
+        };
+    }
+
+    _measureSceneSettle() {
+        const { activeCount: particleCount } = this.config;
+        if (!particleCount || !this.positions || !this.targetPositions || !this.roles) {
+            return { error: Infinity, sampledParticles: 0 };
+        }
+
+        const desiredSamples = 96;
+        const step = Math.max(1, Math.floor(particleCount / desiredSamples));
+        let sampledParticles = 0;
+        let errorSum = 0;
+
+        for (let i = 0; i < particleCount; i += step) {
+            if (this.roles[i] !== 2) continue;
+            const i3 = i * 3;
+            const dx = this.targetPositions[i3] - this.positions[i3];
+            const dy = this.targetPositions[i3 + 1] - this.positions[i3 + 1];
+            const dz = this.targetPositions[i3 + 2] - this.positions[i3 + 2];
+            errorSum += Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+            sampledParticles += 1;
+        }
+
+        if (!sampledParticles) {
+            return { error: Infinity, sampledParticles: 0 };
+        }
+
+        return {
+            error: errorSum / sampledParticles,
+            sampledParticles
+        };
+    }
+
+    _processSettleRequests(sample) {
+        if (!this.pendingSettleRequests.length) return;
+
+        const now = this._now();
+        this.pendingSettleRequests = this.pendingSettleRequests.filter((request) => {
+            if (request.revision !== this.sceneLoadRevision) {
+                request.resolve({
+                    settled: false,
+                    reason: 'superseded',
+                    revision: request.revision,
+                    currentRevision: this.sceneLoadRevision
+                });
+                return false;
+            }
+
+            request.observedFrames += 1;
+            const elapsedMs = now - request.startedAt;
+            const hasStaticSample = sample.sampledParticles > 0;
+            if (hasStaticSample && sample.error <= request.threshold) {
+                request.stableFrames += 1;
+            } else {
+                request.stableFrames = 0;
+            }
+
+            if (
+                elapsedMs >= request.minElapsedMs &&
+                request.observedFrames >= request.minFrames &&
+                hasStaticSample &&
+                request.stableFrames >= request.stableFramesRequired
+            ) {
+                request.resolve({
+                    settled: true,
+                    reason: 'settled',
+                    revision: request.revision,
+                    sampledParticles: sample.sampledParticles,
+                    error: sample.error,
+                    elapsedMs
+                });
+                return false;
+            }
+
+            if ((now - request.startedAt) >= request.timeoutMs) {
+                request.resolve({
+                    settled: false,
+                    reason: 'timeout',
+                    revision: request.revision,
+                    sampledParticles: sample.sampledParticles,
+                    error: sample.error,
+                    elapsedMs
+                });
+                return false;
+            }
+
+            return true;
+        });
+    }
+
+    waitForSceneSettle(options = {}) {
+        const revision = options.revision ?? this.sceneLoadRevision;
+        return new Promise((resolve) => {
+            this.pendingSettleRequests.push({
+                resolve,
+                revision,
+                threshold: options.threshold ?? 0.45,
+                stableFramesRequired: options.stableFrames ?? 18,
+                minFrames: options.minFrames ?? 14,
+                minElapsedMs: options.minElapsedMs ?? 1500,
+                timeoutMs: options.timeoutMs ?? 8000,
+                startedAt: this._now(),
+                stableFrames: 0,
+                observedFrames: 0
+            });
+        });
+    }
+
+    captureCanvasDataUrl(options = {}) {
+        const canvas = this.renderer?.domElement;
+        if (!canvas?.toDataURL) {
+            throw new Error('Canvas screenshot capture is unavailable.');
+        }
+        return canvas.toDataURL(options.type || 'image/png', options.quality);
+    }
+
+    _normalizePublicSourcePath(path) {
+        if (typeof path !== 'string' || !path.trim()) return null;
+        return path.startsWith('/') ? path : `/${path}`;
+    }
+
+    async captureScreenshotOnNextSettle(options = {}) {
+        const revision = options.revision ?? this.sceneLoadRevision;
+        const settleResult = await this.waitForSceneSettle({ ...options, revision });
+        const canCaptureOnTimeout = options.captureOnTimeout !== false;
+        const timedOutButReady = canCaptureOnTimeout &&
+            settleResult?.reason === 'timeout' &&
+            (settleResult.elapsedMs ?? 0) >= (options.minElapsedMs ?? 1500);
+
+        if (!settleResult?.settled && !timedOutButReady) {
+            return null;
+        }
+        return {
+            ...settleResult,
+            dataUrl: this.captureCanvasDataUrl(options)
+        };
+    }
+
+    _resolveSceneScriptModule(exportsValue, moduleValue) {
+        const exported = moduleValue?.exports ?? exportsValue;
+        if (typeof exported === 'function') {
+            return {
+                handler: exported,
+                meta: exported.meta || exported.metadata || null
+            };
+        }
+
+        if (exported && typeof exported === 'object' && typeof exported.run === 'function') {
+            return {
+                handler: exported.run,
+                meta: exported.meta || exported.metadata || exported.run.meta || null
+            };
+        }
+
+        throw new Error('Scene script must export a function or an object with run(engine).');
+    }
+
+    _validateSceneScriptMeta(meta) {
+        if (!meta || typeof meta !== 'object') return null;
+
+        const normalized = {
+            scriptVersion: meta.scriptVersion || meta.version || null,
+            engineVersion: meta.engineVersion || meta.engine || null,
+            sceneScriptApiVersion: meta.sceneScriptApiVersion || meta.apiVersion || null,
+            label: meta.label || meta.name || null
+        };
+
+        if (normalized.engineVersion && !isVersionCompatible(normalized.engineVersion, this.version)) {
+            throw new Error(
+                `Scene script expects engine ${normalized.engineVersion}, but runtime is ${this.version}.`
+            );
+        }
+
+        if (normalized.sceneScriptApiVersion && !isVersionCompatible(normalized.sceneScriptApiVersion, this.sceneScriptApiVersion)) {
+            throw new Error(
+                `Scene script expects API ${normalized.sceneScriptApiVersion}, but runtime API is ${this.sceneScriptApiVersion}.`
+            );
+        }
+
+        return normalized;
     }
 
     applySceneScriptSource(scriptSource) {
@@ -565,12 +805,19 @@ class WegenaEngine {
         try {
             const runtime = new Function('module', 'exports', 'THREE', 'window', scriptSource);
             runtime(module, exports, THREE, this.globalObject);
-            const handler = module.exports || exports;
-            if (typeof handler !== 'function') throw new Error('Scene script must export a function');
+            const { handler, meta } = this._resolveSceneScriptModule(exports, module);
+            const normalizedMeta = this._validateSceneScriptMeta(meta);
+            this._beginSceneRevision();
 
             // Set state once
             this.visualState.currentShapeType = 'script';
-            this.visualState.lastPayload = { scriptSource };
+            this.visualState.lastPayload = {
+                scriptSource,
+                scriptMeta: normalizedMeta,
+                engineVersion: this.version,
+                sceneScriptApiVersion: this.sceneScriptApiVersion,
+                sceneRevision: this.sceneLoadRevision
+            };
             
             // Clean dynamic state
             this.visualState.updaters = [];
@@ -600,6 +847,10 @@ class WegenaEngine {
 
         const scriptSource = await response.text();
         this.applySceneScriptSource(scriptSource);
+        this._dispatchEngineEvent('fileSceneLoaded', {
+            sourcePath: this._normalizePublicSourcePath(scriptUrl),
+            kind: 'script'
+        });
         return scriptSource;
     }
 
@@ -838,10 +1089,63 @@ class WegenaEngine {
     }
 
     async applyPreset(type) {
-        const scenePath = `presets/${type}.scene.json`;
-        try { const response = await fetch(scenePath); if (response.ok) { const scene = await response.json(); this.loadScene(scene); return scene; } } catch (e) { console.error(`Preset load error: ${scenePath}`, e); }
-        const presets = this.getPresetRegistry(); const preset = presets[type];
-        if (preset) { if (preset.type === 'path') this.setVisualTarget('path', preset); else if (preset.type === 'matrix') this.setVisualTarget('matrix', { matrix: preset.data, ...preset.config }); else this.setVisualTarget(type); return preset; } else { this.setVisualTarget(type); }
+        if (!this.fetchImpl) {
+            throw new Error('applyPreset requires fetch support.');
+        }
+
+        const manifestPath = `/presets/${type}/manifest.json`;
+        try {
+            const response = await this.fetchImpl(manifestPath);
+            if (!response.ok) {
+                throw new Error(`Manifest not found (${response.status})`);
+            }
+
+            const manifest = await response.json();
+            const format = (manifest.format || 'script').toLowerCase();
+            const entrypoint = manifest.entrypoint;
+
+            if (format === 'script') {
+                const sourcePath = this._normalizePublicSourcePath(`/presets/${type}/${entrypoint || 'scene-script.js'}`);
+                await this.loadSceneScript(sourcePath);
+                return manifest;
+            }
+
+            if (format === 'declarative') {
+                const sourcePath = this._normalizePublicSourcePath(`/presets/${type}/${entrypoint || 'scene.json'}`);
+                const sceneResp = await this.fetchImpl(sourcePath);
+                if (!sceneResp.ok) {
+                    throw new Error(`Failed to load declarative scene (${sceneResp.status})`);
+                }
+                const scene = await sceneResp.json();
+                this.loadScene(scene);
+                this._dispatchEngineEvent('fileSceneLoaded', {
+                    sourcePath,
+                    kind: 'scene'
+                });
+                return manifest;
+            }
+
+            if (format === 'builtin') {
+                const builtinTarget = manifest.builtinTarget || manifest.id || type;
+                this.setVisualTarget(builtinTarget);
+                return manifest;
+            }
+
+            throw new Error(`Unsupported preset format: ${format}`);
+        } catch (error) {
+            console.error(`Preset load error: ${type}`, error);
+        }
+
+        const presets = this.getPresetRegistry();
+        const preset = presets[type];
+        if (preset) {
+            if (preset.type === 'path') this.setVisualTarget('path', preset);
+            else if (preset.type === 'matrix') this.setVisualTarget('matrix', { matrix: preset.data, ...preset.config });
+            else this.setVisualTarget(type);
+            return preset;
+        }
+
+        this.setVisualTarget(type);
     }
 
     textToPoints(text, rangeStart = -1, rangeEnd = -1) {
@@ -923,6 +1227,17 @@ class WegenaEngine {
         this._tickBackground(time); if (this.visualState.onUpdate) this.visualState.onUpdate(time, this.visualState.clock.getDelta());
         if (this.matUniforms) this.matUniforms.u_time.value = time; this.geometry.attributes.position.needsUpdate = true; this.geometry.attributes.color.needsUpdate = true; this.geometry.attributes.materialType.needsUpdate = true; this.geometry.attributes.role.needsUpdate = true;
         this._updateLineConnections(); if (this.metaballsEnabled) { this.pointsPhysical.visible = false; this.renderer.render(this.scene, this.camera); this.pointsPhysical.visible = true; this._renderMetaballs(); } else { this.renderer.render(this.scene, this.camera); }
+        const settleSample = this._measureSceneSettle();
+        const nextStableFrames = Number.isFinite(settleSample.error) && settleSample.error <= 0.18
+            ? (this.visualState.settle.stableFrames || 0) + 1
+            : 0;
+        this.visualState.settle = {
+            error: settleSample.error,
+            sampledParticles: settleSample.sampledParticles,
+            stableFrames: nextStableFrames,
+            sceneRevision: this.sceneLoadRevision
+        };
+        this._processSettleRequests(settleSample);
     }
 
     destroy() {
@@ -936,6 +1251,14 @@ class WegenaEngine {
 
         this.resizeObserver?.disconnect?.();
         this.resizeObserver = null;
+
+        this.pendingSettleRequests.forEach((request) => request.resolve({
+            settled: false,
+            reason: 'destroyed',
+            revision: request.revision,
+            currentRevision: this.sceneLoadRevision
+        }));
+        this.pendingSettleRequests = [];
 
         if (this._boundOnKeyDown) {
             this.globalObject.removeEventListener('keydown', this._boundOnKeyDown);
@@ -968,3 +1291,6 @@ class WegenaEngine {
         }
     }
 }
+
+WegenaEngine.VERSION = WEGENA_ENGINE_VERSION;
+WegenaEngine.SCENE_SCRIPT_API_VERSION = WEGENA_SCENE_SCRIPT_API_VERSION;

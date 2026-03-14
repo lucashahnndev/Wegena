@@ -1,4 +1,4 @@
-module.exports = function(engine) {
+function scene(engine) {
   engine.visualState.updaters = [];
   engine.visualState.onUpdate = null;
   engine.visualState.env.rotationSpeed = 0;
@@ -19,4 +19,13 @@ module.exports = function(engine) {
   engine.setParticleSize(0.9);
   engine.setParticleMaterial(0);
   engine.composeStarfield();
+}
+
+scene.meta = {
+  scriptVersion: '1.0.0',
+  engineVersion: '4.2.0',
+  sceneScriptApiVersion: '1.0.0',
+  label: 'Blank scene'
 };
+
+module.exports = scene;
