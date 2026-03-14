@@ -1,0 +1,8 @@
+{
+  "id": "live",
+  "name": "Live Scene",
+  "description": "Cena declarativa com composição de esferas (veículo)",
+  "entrypoint": "scene-script.js",
+  "thumb": null,
+  "tags": ["vehicles", "scene"]
+}

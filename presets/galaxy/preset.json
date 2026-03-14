@@ -1,0 +1,8 @@
+{
+  "id": "galaxy",
+  "name": "Galaxy",
+  "description": "Nebulosa espiral com campo estelar e nuvens de gás",
+  "entrypoint": "builtin",
+  "thumb": null,
+  "tags": ["space", "ambient"]
+}

@@ -1,0 +1,8 @@
+{
+  "id": "house",
+  "name": "House",
+  "description": "Casa no campo com árvores, cerca, vaca animada e céu azul",
+  "entrypoint": "script.js",
+  "thumb": null,
+  "tags": ["nature", "scene"]
+}

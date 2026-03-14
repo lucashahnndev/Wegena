@@ -1,0 +1,8 @@
+{
+  "id": "saturn",
+  "name": "Saturn",
+  "description": "Saturno com anéis detalhados, atmosfera e campo de estrelas",
+  "entrypoint": "script.js",
+  "thumb": null,
+  "tags": ["space", "planets"]
+}

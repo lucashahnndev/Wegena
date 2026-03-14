@@ -1,0 +1,8 @@
+{
+  "id": "solar-system",
+  "name": "Solar System",
+  "description": "Sistema solar com planetas, órbitas e Sol realistas",
+  "entrypoint": "scene-script.js",
+  "thumb": null,
+  "tags": ["space", "planets"]
+}

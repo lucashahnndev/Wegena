@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wegena Engine | Neural Particle Dynamics</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+
+    <div id="app-shell">
+        <div id="view-dashboard">
+            <!-- Left Panel: Intelligent Control & Chat -->
+            <section id="chat-panel">
+                <header class="panel-header">
+                    <div class="brand">
+                        <span class="brand-orb"></span>
+                        <div class="brand-text">
+                            <h1>WEGENA</h1>
+                        <div class="status-label">NEURAL ENGINE v4.2</div>
+                        </div>
+                    </div>
+                    <div class="header-actions">
+                        <button id="theme-toggle" class="icon-btn" title="Alternar Tema">
+                            <svg class="sun-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                            <svg class="moon-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                        </button>
+                        <div class="ai-header-status">
+                            <span id="ai-status-label">idle</span>
+                        </div>
+                    </div>
+                </header>
+
+                <!-- Mode Toggle -->
+                <div class="chat-mode-toggle">
+                    <button class="chat-mode-btn active" data-tab="ai" id="tab-btn-ai">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                        AI Chat
+                    </button>
+                    <button class="chat-mode-btn" data-tab="presets" id="tab-btn-presets">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                        Presets
+                    </button>
+                    <button class="chat-mode-btn" data-tab="manual" id="tab-btn-manual">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                        Manual
+                    </button>
+                </div>
+
+                <!-- Tab: AI Chat -->
+                <div id="chat-tab-ai" class="chat-tab-panel active">
+                    <div id="chat-system-layout">
+                        <aside id="chat-sidebar">
+                            <div class="sidebar-label">CONVERSATIONS</div>
+                            <div id="chat-list">
+                                <div class="chat-item active" data-id="default">
+                                    <div class="chat-item-title">Current Session</div>
+                                    <div class="chat-item-meta">New project</div>
+                                </div>
+                            </div>
+                            <button id="new-chat-btn">+ New Chat</button>
+                        </aside>
+
+                        <div id="chat-messages-container">
+                            <div id="chat-messages">
+                                <div class="chat-msg agent">
+                                    <div class="msg-content">Olá! Sou o Agente de Design. Como posso ajudar com a cena hoje?</div>
+                                    <div class="msg-meta">System Initialized</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="chat-input-area">
+                        <div class="agent-note" id="agent-note">Agente operacional.</div>
+                        <div class="chat-input-row">
+                            <textarea id="ai-prompt" placeholder="Descreva mudanças ou comandos..."></textarea>
+                            <button id="ai-generate-btn" title="Enviar">
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Presets -->
+                <div id="chat-tab-presets" class="chat-tab-panel">
+                    <div class="presets-tab-inner">
+                        <div class="presets-search-wrap">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            <input type="text" id="preset-search" placeholder="Buscar preset..." />
+                        </div>
+                        <div id="preset-cards-grid" class="preset-cards-grid">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Manual -->
+                <div id="chat-tab-manual" class="chat-tab-panel">
+                    <div class="manual-tab-inner">
+
+                        <div class="manual-section">
+                            <div class="manual-section-label">
+                                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"></polyline><line x1="9" y1="20" x2="15" y2="20"></line><line x1="12" y1="4" x2="12" y2="20"></line></svg>
+                                TEXT TO PARTICLES
+                            </div>
+                            <div class="manual-text-row">
+                                <input type="text" id="manual-text-input" placeholder="Digite uma palavra..." maxlength="20" />
+                                <button id="manual-text-render" class="btn-manual-action">
+                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="manual-section">
+                            <div class="manual-section-label">
+                                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path><path d="M2 2l7.586 7.586"></path><circle cx="11" cy="11" r="2"></circle></svg>
+                                SKETCH MODE
+                            </div>
+                            <button id="manual-sketch-btn" class="btn-manual-full">
+                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17v3h3L17 9l-3-3L3 17z"></path><path d="M19.07 4.93a1.414 1.414 0 0 1 0 2L17 9l-3-3 1.93-1.93a1.414 1.414 0 0 1 2 0z"></path></svg>
+                                Abrir Sketch Pad
+                            </button>
+                        </div>
+
+                        <div class="manual-section">
+                            <div class="manual-section-label">
+                                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                                BACKGROUND
+                            </div>
+                            <div class="bg-grid-manual">
+                                <button class="bg-quick-btn" data-bg='{"type":"hdri","sky":{"top":"#020205","bottom":"#020205"},"lights":[{"color":"#0088ff","pos":[1,1,1],"intensity":0.4}]}' style="background: #020205;" title="Deep Space"></button>
+                                <button class="bg-quick-btn" data-bg='{"type":"hdri","sky":{"top":"#0d0d1a","bottom":"#000000"},"lights":[{"color":"#ff3300","pos":[-1,0.5,1],"intensity":0.5}]}' style="background: #0d0d1a;" title="Red Dwarf"></button>
+                                <button class="bg-quick-btn" data-bg='{"type":"linear","stops":[{"color":"#020205"},{"color":"#1a0b2e"}]}' style="background: linear-gradient(#020205, #1a0b2e);" title="Nebula"></button>
+                                <button class="bg-quick-btn" data-bg='{"type":"radial","stops":[{"color":"#000b1a"},{"color":"#000000"}]}' style="background: radial-gradient(#002244, #000);" title="Ocean Depths"></button>
+                                <button class="bg-quick-btn" data-bg='{"type":"hdri","sky":{"top":"#0a1628","bottom":"#000814"},"lights":[{"color":"#4488ff","pos":[0,1,0.5],"intensity":0.6}]}' style="background: #0a1628;" title="Arctic Night"></button>
+                                <button class="bg-quick-btn" data-bg='{"type":"linear","stops":[{"color":"#1a0533"},{"color":"#0d0220"}]}' style="background: linear-gradient(#1a0533, #0d0220);" title="Void"></button>
+                                <button class="bg-quick-btn" data-bg='{"type":"hdri","sky":{"top":"#002211","bottom":"#000000"},"lights":[{"color":"#00ff88","pos":[1,0.5,0],"intensity":0.4}]}' style="background: #002211;" title="Bioluminescence"></button>
+                                <button class="bg-quick-btn" data-bg='{"type":"hdri","sky":{"top":"#111111","bottom":"#000000"},"lights":[{"color":"#ffffff","pos":[0,1,0],"intensity":0.2}]}' style="background: #111;" title="Studio"></button>
+                            </div>
+                        </div>
+
+                        <div class="manual-section">
+                            <div class="manual-section-label">
+                                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                                GEOMETRY PROMPT
+                            </div>
+                            <div class="manual-geo-row">
+                                <textarea id="node-input" placeholder="Enter prompt for geometry..."></textarea>
+                                <button id="sync-btn" class="btn-manual-action">
+                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+            </section>
+
+            <div id="dashboard-resizer"></div>
+
+            <!-- Right Panel: Viewport & Manual Controls -->
+            <section id="viewport-panel">
+                <div id="canvas-container"></div>
+
+                <div class="viewport-status">
+                    <div class="viewport-status-group viewport-status-primary">
+                        <div class="viewport-chip viewport-chip-title">
+                            <span class="viewport-chip-label">Viewport</span>
+                            <strong id="viewport-scene-state">Idle Field</strong>
+                        </div>
+                        <div id="perf-widget" class="viewport-chip">
+                            <span id="perf-fps">-- FPS</span>
+                            <span id="perf-count">-- count</span>
+                            <span id="perf-mode">CPU</span>
+                        </div>
+                        <div class="viewport-chip">
+                            <span class="viewport-chip-label">Frame</span>
+                            <strong id="viewport-size-label">-- x --</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="viewport-tools-island">
+                    <div class="viewport-tools-meta">
+                        <div class="viewport-mini-chip">
+                            <span class="viewport-chip-label">Nav</span>
+                            <strong id="viewport-nav-mode-island">Orbit</strong>
+                        </div>
+                        <div class="viewport-mini-chip">
+                            <span class="viewport-chip-label">Zoom</span>
+                            <strong id="viewport-zoom-level-island">120</strong>
+                        </div>
+                    </div>
+                    <div class="viewport-tools">
+                        <button class="vp-btn" id="btn-studio-mode" title="Toggle Studio UI">Show UI</button>
+                        <button class="vp-btn vp-btn-icon" id="btn-fullscreen" title="Fullscreen Canvas" aria-label="Toggle Fullscreen">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M8 3H3v5"></path>
+                                <path d="M16 3h5v5"></path>
+                                <path d="M21 16v5h-5"></path>
+                                <path d="M3 16v5h5"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3D Navigation Gizmos -->
+                <div id="navigation-gizmos">
+                    <div id="orientation-gizmo">
+                        <canvas id="gizmo-canvas" width="100" height="100"></canvas>
+                    </div>
+                    <div id="zoom-controller">
+                        <button id="zoom-in" class="zoom-btn">+</button>
+                        <div class="zoom-track">
+                             <div id="zoom-indicator"></div>
+                        </div>
+                        <button id="zoom-out" class="zoom-btn">−</button>
+                    </div>
+                </div>
+
+                <div class="viewport-inspectors">
+                    <div class="inspector-column inspector-column-left">
+                        <div class="inspector-column-label">Viewport Tools</div>
+                        <div id="panel-camera" class="studio-panel floating-left" data-collapsed-icon="camera">
+                            <div class="panel-header-studio">
+                                <div class="panel-tag"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg> CAMERA</div>
+                                <button class="btn-panel-toggle" data-panel="panel-camera">—</button>
+                            </div>
+                            <button class="panel-collapsed-icon" aria-label="Expand camera panel">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                            </button>
+                            <div class="panel-content">
+                                <div class="control-group">
+                                    <div class="slider-label"><span>NAVIGATION MODE</span></div>
+                                    <div class="mode-toggle" id="nav-mode-selector">
+                                        <button class="mode-btn active" data-mode="orbit">Orbit</button>
+                                        <button class="mode-btn" data-mode="fly">Fly</button>
+                                    </div>
+                                </div>
+                                <div class="control-group">
+                                    <div class="slider-label"><span>SENSITIVITY</span><span id="sens-value">1.0</span></div>
+                                    <input type="range" id="sens-slider" min="0.1" max="3.0" step="0.1" value="1.0">
+                                </div>
+                                <div class="control-group">
+                                    <div class="slider-label"><span>OPTICS</span><span id="fov-value">104°</span></div>
+                                    <input type="range" id="fov-slider" min="15" max="150" step="1" value="104">
+                                </div>
+                                <div class="control-group">
+                                     <button class="btn-main-outline" id="btn-reset">
+                                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 8px;"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+                                        RESET CAMERA (R)
+                                     </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="inspector-column inspector-column-right">
+                        <div class="inspector-column-label">Scene Inspectors</div>
+                        <div id="panel-render" class="studio-panel floating-right" data-collapsed-icon="render">
+                            <div class="panel-header-studio">
+                                <div class="panel-tag"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="4"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg> RENDER</div>
+                                <button class="btn-panel-toggle" data-panel="panel-render">—</button>
+                            </div>
+                            <button class="panel-collapsed-icon" aria-label="Expand render panel">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="4"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>
+                            </button>
+                            <div class="panel-content">
+                                <div class="control-group">
+                                    <div class="slider-label"><span>DENSITY</span><span id="density-value">50k</span></div>
+                                    <input type="range" id="density-slider" min="1000" max="600000" step="1000" value="50000">
+                                </div>
+
+                                <div class="control-group">
+                                    <div class="slider-label"><span>PARTICLE SIZE</span><span id="size-value">1.0</span></div>
+                                    <input type="range" id="size-slider" min="0.1" max="5.0" step="0.1" value="1.0">
+                                </div>
+
+                                <div class="control-group">
+                                    <div class="slider-label"><span>MATERIAL</span><span id="mat-active-label">Glow</span></div>
+                                    <div class="mat-grid">
+                                        <button class="mat-btn active" data-mat="0">Glow</button>
+                                        <button class="mat-btn" data-mat="2">Metal</button>
+                                        <button class="mat-btn" data-mat="4">Star</button>
+                                        <button class="mat-btn" data-mat="5">Crystal</button>
+                                    </div>
+                                </div>
+
+                                <div class="control-group">
+                                    <div class="slider-label"><span>SIMULATION MODE</span></div>
+                                    <div class="mode-toggle" id="engine-mode-selector">
+                                        <button class="mode-btn active" data-mode="cpu">CPU</button>
+                                        <button class="mode-btn" data-mode="gpu">GPU</button>
+                                    </div>
+                                </div>
+
+                                <div class="control-group">
+                                    <div class="slider-label"><span>NEURAL FX</span></div>
+                                    <div class="fx-row">
+                                        <label class="fx-toggle">
+                                            <input type="checkbox" id="chk-metaballs">
+                                            <span class="toggle-track"></span>
+                                            <span class="toggle-label">Metaballs</span>
+                                        </label>
+                                        <label class="fx-toggle">
+                                            <input type="checkbox" id="chk-lattice">
+                                            <span class="toggle-track"></span>
+                                            <span class="toggle-label">Lattice</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Drawing Pad -->
+    <div id="drawing-pad-container">
+        <canvas id="sketch-canvas"></canvas>
+        <div class="sketch-controls">
+            <button class="btn-clear" id="clear-sketch">Clear</button>
+            <button id="sync-sketch" class="mode-btn active">Sync Sketch</button>
+        </div>
+    </div>
+
+    <canvas id="text-helper-canvas"></canvas>
+
+    <script src="profiler.js"></script>
+    <script src="simulators.js"></script>
+    <script src="engine.js"></script>
+    <script src="controls.js"></script>
+    <script src="presets/solar-system/script.js"></script>
+    <script src="presets/earth/script.js"></script>
+    <script src="ui.js"></script>
+</body>
+
+</html>
