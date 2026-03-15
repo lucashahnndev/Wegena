@@ -1,0 +1,19 @@
+{
+  "id": "challet",
+  "title": "challet",
+  "description": "Cena inicial carregada.",
+  "kind": "preset",
+  "format": "script",
+  "entrypoint": "scene-script.js",
+  "thumbnail": "screenshot.png",
+  "tags": [
+    "session",
+    "promoted"
+  ],
+  "engineVersion": "4.2.0",
+  "sceneScriptApiVersion": "1.0.0",
+  "source": {
+    "sessionId": "d52206d7ff3047c789c2803df006a6bd",
+    "version": 1
+  }
+}

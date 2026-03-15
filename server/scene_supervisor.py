@@ -1,6 +1,8 @@
 import difflib
 import json
 import logging
+import re
+import shutil
 import subprocess
 import uuid
 from datetime import datetime, timezone
@@ -118,6 +120,10 @@ class SceneSupervisor:
 
         return presets
 
+    def refresh_presets(self):
+        self.available_presets = self._discover_presets()
+        return self.available_presets
+
     def list_presets(self) -> list:
         """Return normalized package metadata for all discovered presets."""
         result = []
@@ -161,6 +167,20 @@ class SceneSupervisor:
 
     def _version_screenshot_path(self, session_id: str, version: int) -> Path:
         return self._scene_version_dir(session_id, version) / "screenshot.png"
+
+    def _slugify_asset_id(self, value: str) -> str:
+        raw = (value or "").strip().lower()
+        raw = re.sub(r"[^a-z0-9]+", "-", raw)
+        raw = re.sub(r"-{2,}", "-", raw).strip("-")
+        return raw or f"preset-{uuid.uuid4().hex[:8]}"
+
+    def _unique_preset_id(self, base_id: str) -> str:
+        candidate = self._slugify_asset_id(base_id)
+        suffix = 2
+        while (self.presets_dir / candidate).exists() or candidate in self.available_presets:
+            candidate = f"{self._slugify_asset_id(base_id)}-{suffix}"
+            suffix += 1
+        return candidate
 
     def _legacy_version_script_path(self, session_id: str, version: int) -> Path:
         return self._scenes_dir(session_id) / f"v{version}.scene-script.js"
@@ -433,6 +453,96 @@ class SceneSupervisor:
         self.write_memory(session_id, memory)
         
         return self.validate_session(session_id)
+
+    def promote_scene_to_preset(
+        self,
+        session_id: str,
+        version: int,
+        preset_id: Optional[str] = None,
+        title: Optional[str] = None,
+        description: Optional[str] = None
+    ) -> dict:
+        scene_package = self._build_scene_package(session_id, version)
+        if not scene_package:
+            raise RuntimeError(f"Cena nao encontrada para sessao={session_id} versao={version}")
+
+        source_script = self._version_script_path(session_id, version)
+        if not source_script.exists():
+            source_script = self._legacy_version_script_path(session_id, version)
+        if not source_script.exists():
+            raise RuntimeError(f"Script da cena nao encontrado para sessao={session_id} versao={version}")
+
+        source_metadata = self._read_scene_metadata(session_id, version)
+        memory = self.read_memory(session_id)
+        scene_meta = scene_package.get("meta") or {}
+
+        base_title = (
+            title
+            or source_metadata.get("label")
+            or scene_meta.get("label")
+            or memory.get("goal")
+            or f"Scene v{version}"
+        )
+        preset_slug = self._unique_preset_id(preset_id or base_title)
+        preset_dir = self.presets_dir / preset_slug
+        preset_dir.mkdir(parents=True, exist_ok=False)
+
+        target_script = preset_dir / "scene-script.js"
+        shutil.copy2(source_script, target_script)
+
+        source_screenshot = self._version_screenshot_path(session_id, version)
+        if source_screenshot.exists():
+            shutil.copy2(source_screenshot, preset_dir / "screenshot.png")
+
+        preset_description = (
+            description
+            or source_metadata.get("description")
+            or scene_meta.get("description")
+            or memory.get("design_rationale")
+            or f"Scene promoted from session {session_id[:8]} version {version}."
+        )
+
+        manifest = {
+            "id": preset_slug,
+            "title": base_title,
+            "description": preset_description,
+            "kind": "preset",
+            "format": "script",
+            "entrypoint": "scene-script.js",
+            "thumbnail": "screenshot.png" if (preset_dir / "screenshot.png").exists() else None,
+            "tags": ["session", "promoted"],
+            "engineVersion": source_metadata.get("engineVersion", "4.2.0"),
+            "sceneScriptApiVersion": source_metadata.get("sceneScriptApiVersion", "1.0.0"),
+            "source": {
+                "sessionId": session_id,
+                "version": version
+            }
+        }
+        (preset_dir / "manifest.json").write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8"
+        )
+
+        promoted_metadata = {
+            "promotedFrom": {
+                "sessionId": session_id,
+                "version": version
+            },
+            "title": base_title,
+            "description": preset_description,
+            "createdAt": self._now_iso()
+        }
+        (preset_dir / "scene-metadata.json").write_text(
+            json.dumps(promoted_metadata, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8"
+        )
+
+        self.refresh_presets()
+        manifest_view = {k: v for k, v in manifest.items() if not k.startswith("_")}
+        if manifest_view.get("thumbnail"):
+            manifest_view["thumbnail"] = f"/presets/{preset_slug}/screenshot.png"
+            manifest_view["thumb"] = manifest_view["thumbnail"]
+        return manifest_view
 
     def build_diff(self, before: str, after: str, session_id: str):
         diff = "\n".join(

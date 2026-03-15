@@ -134,6 +134,10 @@ class WegenaEngine {
         this.globalObject.dispatchEvent(new EventCtor(name, { detail }));
     }
 
+    _resetBackgroundToDefault() {
+        this.setBackground({ type: 'solid', color: '#020205' });
+    }
+
     setSimulatorMode(mode) {
         if (!this.simulators[mode]) return;
         this.currentSimulator.deactivate();
@@ -824,6 +828,7 @@ class WegenaEngine {
             this.visualState.onUpdate = null;
             this.visualState.env.rotationSpeed = 0;
             this.visualState.env.rotation = 0;
+            this._resetBackgroundToDefault();
 
             handler(this);
         } catch (e) {
@@ -883,6 +888,7 @@ class WegenaEngine {
 
     loadScene(scene) {
         if (!scene || !scene.config) return; const { config, content, animation } = scene;
+        this._resetBackgroundToDefault();
         if (config.optics?.fov) { this.setFOV(config.optics.fov); }
         if (config.particles) { if (config.particles.density) this.setDensity(config.particles.density, false); if (config.particles.size !== undefined) this.setParticleSize(config.particles.size); if (config.particles.material !== undefined) this.setParticleMaterial(config.particles.material); }
         if (config.env) { if (config.env.background) this.setBackground(config.env.background); if (config.env.rotationSpeed !== undefined) this.visualState.env.rotationSpeed = config.env.rotationSpeed; }

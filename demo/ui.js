@@ -39,10 +39,40 @@ function initAtlasUI(engine) {
     let activeChatId = 'default';
     const pendingFileScreenshots = new Set();
     const presetScreenshotTimers = new Map();
+    let refreshPresetsGrid = null;
+    const SCREENSHOT_CAPTURE_DELAY_MS = 10000;
 
     const buildPresetSourcePath = (preset) => {
         if (!preset?.id || !preset?.entrypoint || preset.format === 'builtin') return null;
         return `/presets/${preset.id}/${preset.entrypoint}`;
+    };
+
+    const buildSessionSceneSourcePath = (sessionId, version) => {
+        if (!sessionId || !version) return null;
+        return `/temp_sessions/${sessionId}/scenes/v${version}/scene-script.js`;
+    };
+
+    const updateSceneThumbnailState = (sourcePath, screenshotUrl) => {
+        if (!sourcePath || !screenshotUrl) return;
+
+        Object.values(chats).forEach((chat) => {
+            if (!chat) return;
+            if (chat.sceneInfo?.path === sourcePath || chat.sceneInfo?.scriptPath === sourcePath) {
+                chat.sceneInfo = { ...chat.sceneInfo, screenshot: screenshotUrl };
+            }
+            if (Array.isArray(chat.versions)) {
+                chat.versions = chat.versions.map((scene) => {
+                    if (scene?.path === sourcePath || scene?.scriptPath === sourcePath) {
+                        return { ...scene, screenshot: screenshotUrl };
+                    }
+                    return scene;
+                });
+            }
+        });
+
+        if (activeChatId && chats[activeChatId]) {
+            renderMessages(activeChatId);
+        }
     };
 
     const captureFileScreenshotIfMissing = async (sourcePath, options = {}) => {
@@ -52,8 +82,8 @@ function initAtlasUI(engine) {
         try {
             const capture = await engine.captureScreenshotOnNextSettle({
                 threshold: 0.45,
-                timeoutMs: 8000,
-                minElapsedMs: 1500,
+                timeoutMs: 18000,
+                minElapsedMs: 11500,
                 minFrames: 14,
                 stableFrames: 18,
                 captureOnTimeout: true
@@ -74,6 +104,12 @@ function initAtlasUI(engine) {
                 const payload = await resp.text();
                 throw new Error(payload || 'Failed to persist screenshot');
             }
+
+            const payload = await resp.json();
+            if (payload?.screenshot) {
+                updateSceneThumbnailState(sourcePath, payload.screenshot);
+                await refreshPresetsGrid?.();
+            }
         } catch (error) {
             console.error('File screenshot capture failed:', sourcePath, error);
         } finally {
@@ -81,32 +117,30 @@ function initAtlasUI(engine) {
         }
     };
 
-    const schedulePresetFallbackScreenshot = (preset) => {
-        const sourcePath = buildPresetSourcePath(preset);
+    const scheduleFileScreenshotCapture = (sourcePath, options = {}) => {
         if (!sourcePath) return;
-
+        const delayMs = Number.isFinite(options.delayMs) ? options.delayMs : SCREENSHOT_CAPTURE_DELAY_MS;
         const existingTimer = presetScreenshotTimers.get(sourcePath);
         if (existingTimer) {
             clearTimeout(existingTimer);
         }
-
         const timerId = window.setTimeout(() => {
             presetScreenshotTimers.delete(sourcePath);
-            captureFileScreenshotIfMissing(sourcePath, { force: true });
-        }, 40000);
-
+            captureFileScreenshotIfMissing(sourcePath, options);
+        }, delayMs);
         presetScreenshotTimers.set(sourcePath, timerId);
+    };
+
+    const schedulePresetFallbackScreenshot = (preset) => {
+        const sourcePath = buildPresetSourcePath(preset);
+        if (!sourcePath) return;
+        scheduleFileScreenshotCapture(sourcePath, { force: true, delayMs: 50000 });
     };
 
     window.addEventListener('fileSceneLoaded', (event) => {
         const sourcePath = event.detail?.sourcePath;
         if (!sourcePath) return;
-        const existingTimer = presetScreenshotTimers.get(sourcePath);
-        if (existingTimer) {
-            clearTimeout(existingTimer);
-            presetScreenshotTimers.delete(sourcePath);
-        }
-        captureFileScreenshotIfMissing(sourcePath, { force: true });
+        scheduleFileScreenshotCapture(sourcePath, { force: true, delayMs: SCREENSHOT_CAPTURE_DELAY_MS });
     });
 
     const loadSessionsFromServer = async () => {
@@ -121,7 +155,8 @@ function initAtlasUI(engine) {
                         title: session.title,
                         messages: [], // To be loaded on demand or if needed
                         state: null,
-                        sceneInfo: session.currentScene || null
+                        sceneInfo: session.currentScene || null,
+                        versions: []
                     };
                     renderChatItem(session.sessionId, chats[session.sessionId]);
                 });
@@ -155,13 +190,7 @@ function initAtlasUI(engine) {
     const renderMessages = (id) => {
         if (!chatMessages) return;
         chatMessages.innerHTML = '';
-        const sceneInfo = chats[id]?.sceneInfo || null;
-        if (sceneInfo) {
-            const sceneEl = document.createElement('div');
-            sceneEl.className = 'chat-msg agent chat-scene-flow';
-            sceneEl.innerHTML = renderChatSceneCardMarkup(sceneInfo, chats[id]?.title || 'Current Session');
-            chatMessages.appendChild(sceneEl);
-        }
+        const sceneVersions = chats[id]?.versions || [];
         const messages = chats[id]?.messages || [];
         messages.forEach(msgData => {
             const msgEl = document.createElement('div');
@@ -216,27 +245,27 @@ function initAtlasUI(engine) {
 
             // Versioned Scene Button (Existing)
             if (msgData.role === 'agent' && msgData.version) {
-                const tools = document.createElement('div');
-                tools.className = 'version-tag';
-                const restoreBtn = document.createElement('button');
-                restoreBtn.className = 'btn-restore';
-                restoreBtn.textContent = `Open Scene (v${msgData.version})`;
-                restoreBtn.onclick = async () => {
-                    const resp = await fetch(`/api/session/state?sessionId=${id}`);
-                    const state = await resp.json();
-                    const targetV = state.versions.find(v => v.version === msgData.version);
-                    if (targetV) {
-                        const scriptResp = await fetch(targetV.path);
-                        const scriptText = await scriptResp.text();
-                        engine.applySceneScriptSource(scriptText);
-                        captureFileScreenshotIfMissing(targetV.path);
-                        chats[id].sceneInfo = targetV;
-                        renderMessages(id);
-                        setAgentNote(`Scene v${msgData.version} loaded.`);
+                const versionScene = sceneVersions.find(v => v.version === msgData.version) || {
+                    version: msgData.version,
+                    meta: {
+                        label: chats[id]?.title || `Scene v${msgData.version}`,
+                        description: msgData.text || 'Cena salva nesta etapa.'
                     }
                 };
-                tools.appendChild(restoreBtn);
-                msgEl.appendChild(tools);
+                const versionCard = document.createElement('div');
+                versionCard.className = 'scene-version-card';
+                versionCard.innerHTML = renderSceneVersionCardMarkup(
+                    versionScene,
+                    msgData.text,
+                    chats[id]?.title || 'Session Scene'
+                );
+                versionCard.querySelector('.scene-version-open')?.addEventListener('click', async () => {
+                    await restoreSceneVersion(id, msgData.version);
+                });
+                versionCard.querySelector('.scene-version-save')?.addEventListener('click', async () => {
+                    await saveSceneVersionAsPreset(id, versionScene, msgData.text);
+                });
+                msgEl.appendChild(versionCard);
             }
             chatMessages.appendChild(msgEl);
         });
@@ -245,32 +274,79 @@ function initAtlasUI(engine) {
         if (container) container.scrollTop = container.scrollHeight;
     };
 
-    const renderChatSceneCardMarkup = (sceneInfo, sessionTitle = 'Current Session') => {
-        const sceneLabel = sceneInfo?.meta?.label || sceneInfo?.meta?.title || sessionTitle || 'Current Scene';
-        const sceneDescription = sceneInfo?.meta?.description || 'Cena atual da sessao.';
+    const renderSceneVersionCardMarkup = (sceneInfo, fallbackDescription = '', sessionTitle = 'Session Scene') => {
+        const sceneLabel = sceneInfo?.meta?.label || sceneInfo?.meta?.title || sessionTitle || 'Scene';
+        const sceneDescription = sceneInfo?.meta?.description || fallbackDescription || 'Cena salva nesta versao.';
         const sceneThumb = sceneInfo?.screenshot || sceneInfo?.meta?.screenshot || null;
         const sceneVersion = sceneInfo?.version ? `v${sceneInfo.version}` : 'draft';
 
         const thumbHtml = sceneThumb
             ? `<img src="${sceneThumb}" alt="${sceneLabel}" />`
             : `<div class="preset-card-thumb-placeholder">
-                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="4"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>
-                    <span>SCENE</span>
+                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"></circle><path d="M7 15.5 10 12.5 12.5 15 17 10.5"></path></svg>
+                    <span>VERSION</span>
                </div>`;
 
         return `
-            <div class="preset-card scene-workspace-card" data-scene-version="${sceneVersion}">
+            <div class="preset-card scene-version-card-body" data-scene-version="${sceneVersion}">
                 <div class="preset-card-thumb">${thumbHtml}</div>
                 <div class="preset-card-info">
                     <div class="scene-workspace-meta">
-                        <span class="scene-workspace-kicker">Current Scene</span>
+                        <span class="scene-workspace-kicker">Saved Scene</span>
                         <span class="scene-workspace-version">${sceneVersion}</span>
                     </div>
                     <div class="preset-card-name">${sceneLabel}</div>
                     <div class="preset-card-desc">${sceneDescription}</div>
+                    <div class="scene-version-actions">
+                        <button type="button" class="scene-version-action scene-version-open">Open</button>
+                        <button type="button" class="scene-version-action scene-version-save">Save as Preset</button>
+                    </div>
                 </div>
             </div>
         `;
+    };
+
+    const restoreSceneVersion = async (sessionId, versionNumber) => {
+        const resp = await fetch(`/api/session/state?sessionId=${sessionId}`);
+        const state = await resp.json();
+        const targetV = state.versions.find(v => v.version === versionNumber);
+        if (!targetV) return;
+        chats[sessionId].versions = state.versions || [];
+        const scriptResp = await fetch(targetV.path);
+        const scriptText = await scriptResp.text();
+        engine.applySceneScriptSource(scriptText);
+        scheduleFileScreenshotCapture(targetV.path, { delayMs: SCREENSHOT_CAPTURE_DELAY_MS });
+        chats[sessionId].sceneInfo = targetV;
+        renderMessages(sessionId);
+        setAgentNote(`Scene v${versionNumber} loaded.`);
+    };
+
+    const saveSceneVersionAsPreset = async (sessionId, sceneInfo, fallbackDescription = '') => {
+        const defaultTitle = sceneInfo?.meta?.label || sceneInfo?.meta?.title || chats[sessionId]?.title || `Scene v${sceneInfo?.version || ''}`.trim();
+        const title = window.prompt('Nome do preset permanente:', defaultTitle);
+        if (title === null) return;
+
+        try {
+            const response = await fetch('/api/presets/promote', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sessionId,
+                    version: sceneInfo?.version,
+                    title: title.trim() || defaultTitle,
+                    description: sceneInfo?.meta?.description || fallbackDescription || 'Scene promoted from chat.'
+                })
+            });
+            const payload = await response.json();
+            if (!response.ok || !payload?.valid) {
+                throw new Error(payload?.detail || 'Falha ao salvar preset.');
+            }
+            await refreshPresetsGrid?.();
+            setAgentNote(`Preset '${payload.preset?.title || title}' salvo na biblioteca.`);
+        } catch (error) {
+            console.error('Failed to save preset:', error);
+            setAgentNote(`Erro ao salvar preset: ${error.message}`);
+        }
     };
 
     const createNewChat = () => {
@@ -279,7 +355,9 @@ function initAtlasUI(engine) {
             title: `New Scene`, 
             messages: [], 
             state: null,
-            isPending: true
+            isPending: true,
+            sceneInfo: null,
+            versions: []
         };
         renderChatItem(tempId, chats[tempId]);
         switchChat(tempId);
@@ -299,6 +377,7 @@ function initAtlasUI(engine) {
             chatMessages.innerHTML = '';
             if (chatThreadTitle) chatThreadTitle.textContent = 'New Scene';
             chats[id].sceneInfo = null;
+            chats[id].versions = [];
             setAgentNote('Pronto para criar.');
             return;
         }
@@ -345,13 +424,14 @@ function initAtlasUI(engine) {
                 
                 chats[id].messages = msgs;
                 chats[id].sceneInfo = state.currentScene || null;
+                chats[id].versions = versions;
                 renderMessages(id);
                 if (chatThreadTitle) chatThreadTitle.textContent = chats[id].title || 'Current Session';
                 
                 if (state.script) {
                     engine.applySceneScriptSource(state.script);
                     if (state.scriptPath) {
-                        captureFileScreenshotIfMissing(state.scriptPath);
+                        scheduleFileScreenshotCapture(state.scriptPath, { delayMs: SCREENSHOT_CAPTURE_DELAY_MS });
                     }
                 }
                 
@@ -608,13 +688,21 @@ function initAtlasUI(engine) {
             applyScriptToEngine(result.script);
             const rationale = result.memory?.design_rationale || 'Cena atualizada.';
             addChatMessage(rationale, 'agent', result.version, result.script);
+            const generatedScenePath = buildSessionSceneSourcePath(currentSessionId, result.version);
             chats[activeChatId].sceneInfo = {
                 version: result.version,
+                path: generatedScenePath,
+                scriptPath: generatedScenePath,
                 meta: {
                     label: chats[activeChatId]?.title || 'Current Scene',
                     description: rationale
                 }
             };
+            chats[activeChatId].versions = [
+                ...(chats[activeChatId].versions || []).filter(scene => scene.version !== result.version),
+                chats[activeChatId].sceneInfo
+            ].sort((a, b) => (a?.version || 0) - (b?.version || 0));
+            scheduleFileScreenshotCapture(generatedScenePath, { delayMs: SCREENSHOT_CAPTURE_DELAY_MS });
             renderMessages(activeChatId);
             setAiStatus('perfeito', 'success');
             setAgentNote('Cena aplicada com sucesso.');
@@ -754,14 +842,6 @@ function initAtlasUI(engine) {
         if (!grid) return;
 
         let allPresets = [];
-        try {
-            const resp = await fetch('/api/presets');
-            allPresets = await resp.json();
-        } catch (e) {
-            console.error('Failed to load presets index:', e);
-            return;
-        }
-
         const renderCards = (list) => {
             grid.innerHTML = '';
             list.forEach(preset => {
@@ -798,16 +878,31 @@ function initAtlasUI(engine) {
             });
         };
 
-        renderCards(allPresets);
+        refreshPresetsGrid = async () => {
+            try {
+                const resp = await fetch('/api/presets');
+                allPresets = await resp.json();
+                const query = searchInput?.value.toLowerCase().trim() || '';
+                const filtered = query ? allPresets.filter(p =>
+                    p.name.toLowerCase().includes(query) ||
+                    (p.description || '').toLowerCase().includes(query)
+                ) : allPresets;
+                renderCards(filtered);
+            } catch (e) {
+                console.error('Failed to load presets index:', e);
+            }
+        };
 
-        searchInput?.addEventListener('input', () => {
+        await refreshPresetsGrid();
+
+        searchInput.oninput = () => {
             const q = searchInput.value.toLowerCase().trim();
             const filtered = q ? allPresets.filter(p =>
                 p.name.toLowerCase().includes(q) ||
                 (p.description || '').toLowerCase().includes(q)
             ) : allPresets;
             renderCards(filtered);
-        });
+        };
     };
 
     // Eagerly load presets so the tab is ready on first click

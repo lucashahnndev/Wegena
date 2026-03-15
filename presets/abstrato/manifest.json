@@ -1,0 +1,19 @@
+{
+  "id": "abstrato",
+  "title": "abstrato",
+  "description": "Cena inicial carregada.",
+  "kind": "preset",
+  "format": "script",
+  "entrypoint": "scene-script.js",
+  "thumbnail": "screenshot.png",
+  "tags": [
+    "session",
+    "promoted"
+  ],
+  "engineVersion": "4.2.0",
+  "sceneScriptApiVersion": "1.0.0",
+  "source": {
+    "sessionId": "70c4cede275d450dbc925dbf2ab96351",
+    "version": 1
+  }
+}

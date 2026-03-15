@@ -259,23 +259,71 @@ body::after {
         rgba(255, 255, 255, 0.01);
 }
 
-.scene-workspace-card {
+.scene-version-card {
+    margin-top: 10px;
+    width: min(100%, 280px);
+    align-self: flex-start;
+}
+
+.scene-version-card-body {
     width: 100%;
+    overflow: hidden;
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
-.chat-scene-flow {
-    width: 100%;
-    max-width: none;
-    align-self: stretch;
+.scene-version-card:hover .scene-version-card-body {
+    transform: translateY(-2px);
+    border-color: rgba(123, 222, 239, 0.22);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22);
 }
 
-.scene-workspace-card .preset-card-thumb {
-    aspect-ratio: 16 / 7;
+.scene-version-card .preset-card-thumb {
+    aspect-ratio: 16 / 8.2;
 }
 
-.scene-workspace-card .preset-card-info {
-    gap: 6px;
+.scene-version-card .preset-card-info {
+    gap: 5px;
     padding: 10px 12px 12px;
+}
+
+.scene-version-card .preset-card-name {
+    font-size: 0.8rem;
+}
+
+.scene-version-card .preset-card-desc {
+    -webkit-line-clamp: 2;
+}
+
+.scene-version-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.scene-version-action {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-dim);
+    border-radius: 999px;
+    padding: 6px 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.58rem;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+
+.scene-version-action:hover {
+    transform: translateY(-1px);
+    border-color: rgba(123, 222, 239, 0.22);
+    color: #eefcff;
+}
+
+.scene-version-save {
+    color: var(--accent-primary);
+    border-color: rgba(123, 222, 239, 0.16);
+    background: rgba(86, 176, 191, 0.08);
 }
 
 .scene-workspace-meta {
@@ -385,13 +433,13 @@ body::after {
 .chat-msg.agent { align-self: flex-start; }
 .chat-msg.user { align-self: flex-end; }
 
-.version-tag, .msg-tools {
+.msg-tools {
     margin-top: 10px;
     display: flex;
     gap: 8px;
 }
 
-.btn-restore, .btn-return {
+.btn-return {
     background: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.08);
     color: var(--accent-primary);
@@ -403,7 +451,7 @@ body::after {
     transition: all 0.2s ease;
 }
 
-.btn-restore:hover, .btn-return:hover {
+.btn-return:hover {
     background: rgba(0, 242, 255, 0.1);
     border-color: var(--accent-primary);
     transform: translateX(2px);
@@ -446,28 +494,6 @@ body::after {
     color: var(--text-dim);
     letter-spacing: 1px;
     padding: 0 4px;
-}
-
-/* Version Tools in Chat */
-.version-tag {
-    display: flex; gap: 8px; margin-top: 8px;
-}
-.btn-restore {
-    background: var(--glass);
-    border: 1px solid var(--glass-border);
-    color: var(--text-dim);
-    padding: 6px 14px;
-    border-radius: 12px;
-    font-size: 0.6rem;
-    font-family: 'JetBrains Mono', monospace;
-    cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.btn-restore:hover {
-    border-color: var(--accent-primary);
-    color: var(--accent-primary);
-    background: rgba(0, 242, 255, 0.05);
-    transform: translateY(-2px);
 }
 
 /* Chat Input */
@@ -1150,6 +1176,7 @@ input[type="range"]::-webkit-slider-thumb {
     flex: 1;
     flex-direction: column;
     overflow: hidden;
+    min-height: 0;
     animation: tabFadeIn 0.3s ease-out;
 }
 
@@ -1231,6 +1258,7 @@ input[type="range"]::-webkit-slider-thumb {
     flex-direction: column;
     height: 100%;
     overflow: hidden;
+    min-height: 0;
 }
 
 .presets-search-wrap {
@@ -1261,6 +1289,7 @@ input[type="range"]::-webkit-slider-thumb {
 
 .preset-cards-grid {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 14px;
     display: grid;
@@ -1268,9 +1297,23 @@ input[type="range"]::-webkit-slider-thumb {
     gap: 12px;
     align-content: start;
     scrollbar-width: thin;
+    scrollbar-color: rgba(123, 222, 239, 0.2) transparent;
 }
 
-.preset-cards-grid::-webkit-scrollbar { display: none; }
+.preset-cards-grid::-webkit-scrollbar {
+    width: 10px;
+}
+
+.preset-cards-grid::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.preset-cards-grid::-webkit-scrollbar-thumb {
+    background: rgba(123, 222, 239, 0.18);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
 
 .preset-card {
     background: var(--glass);

@@ -375,6 +375,29 @@ async def get_ai_config():
 async def list_presets():
     return SUPERVISOR.list_presets()
 
+@app.post("/api/presets/promote")
+async def promote_preset(payload: Dict[str, Any] = Body(...)):
+    session_id = payload.get("sessionId")
+    version = payload.get("version")
+    if not session_id or version is None:
+        raise HTTPException(status_code=400, detail="sessionId e version sao obrigatorios.")
+
+    try:
+        promoted = SUPERVISOR.promote_scene_to_preset(
+            session_id=session_id,
+            version=int(version),
+            preset_id=payload.get("presetId"),
+            title=payload.get("title"),
+            description=payload.get("description")
+        )
+        return JSONResponse(content={
+            "valid": True,
+            "preset": promoted
+        })
+    except Exception as exc:
+        logger.error("Failed to promote scene to preset session=%s version=%s err=%s", session_id, version, exc)
+        raise HTTPException(status_code=422, detail=str(exc))
+
 @app.get("/api/session/list")
 async def list_sessions():
     sessions = SUPERVISOR.list_sessions()
