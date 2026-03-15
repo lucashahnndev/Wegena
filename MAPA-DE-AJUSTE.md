@@ -255,9 +255,86 @@ Docs precisam refletir a arquitetura real:
 - demo como consumidor
 - servidor como camada de orquestracao
 
+Hoje isso tambem precisa deixar explicito:
+
+- `scene_spec` antes do plano
+- `scene_nodes` e objetos nomeados
+- `composer` e `fixer`
+- heuristica de qualidade
+- checagem de aderencia a spec
+- analise espacial leve
+- diferenca entre `spawnFireJet` e `spawnEngineExhaust`
+
 Arquivos relevantes:
 
 - `README.md`
+- `docs/arquitetura-do-motor.md`
+- `docs/uso-com-ia.md`
+- `engine-api.md`
+- `scene-script.md`
+
+## 10. Estado atual do agente
+
+O agente ja evoluiu para uma arquitetura mais supervisionada.
+
+Hoje ele:
+
+- classifica o prompt
+- escolhe referencias reais do repositorio
+- gera `scene_spec`
+- gera `scene_plan`
+- escreve o script
+- valida runtime
+- roda heuristica de qualidade
+- confere aderencia a spec
+- roda analise espacial leve
+- tenta corrigir via `fixer`
+
+Isso ja reduz bastante regressao do tipo:
+
+- orb + gradiente
+- cena sem partes obrigatorias
+- FX sem nome
+- foguete com fogo errado
+
+## 11. Prioridades atuais recomendadas
+
+### 11.1 Alta prioridade
+
+- primitives geometricas gerais para composicao de formas reconheciveis
+- continuar fortalecendo o agente sem cair em hardcode por objeto final
+- preparar a futura critica visual por screenshot
+
+### 11.2 Media prioridade
+
+- quality modes `fast | balanced | high`
+- mais ergonomia para edits por node
+- melhor consolidacao da superficie publica de biblioteca
+
+### 11.3 Baixa prioridade
+
+- refinamentos cosméticos fora do fluxo principal
+- presets muito especificos como solucao para problemas que deveriam ser resolvidos por primitives
+
+## 12. Regra importante para os proximos ajustes
+
+Nao resolver objetos complexos criando um helper fechado para cada forma final.
+
+Evitar:
+
+- `composeRocket()`
+- `composeHouse()`
+- `composeTree()`
+
+Preferir:
+
+- primitives geometricas gerais
+- composicao de volumes
+- scene nodes
+- FX semanticos
+- recipes leves por cima de primitives, quando necessario
+
+Isso preserva a escalabilidade do sistema e mantem a IA composicional, em vez de depender de uma lista infinita de excecoes.
 - `docs/arquitetura-do-motor.md`
 - `docs/uso-com-ia.md`
 - `engine-api.md`

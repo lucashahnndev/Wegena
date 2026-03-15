@@ -20,6 +20,7 @@ Cada sessao guarda memoria operacional curta para a proxima iteracao:
 - `goal`
 - `style_intent`
 - `scene_plan`
+- `scene_nodes`
 - `design_rationale`
 - `change_summary`
 - `technical_notes`
@@ -31,7 +32,7 @@ Ela nao substitui o script; ela guia a proxima edicao.
 
 ## Linguagem visual extraida dos presets atuais
 
-Com base em `presets/solar-system/script.js` e `presets/earth/script.js`:
+Com base em `presets/solar-system/script.js`, `presets/earth/script.js`, `presets/saturn/script.js` e `presets/house/script.js`:
 
 - cenas fortes usam camadas
 - o fundo importa tanto quanto os objetos
@@ -124,6 +125,18 @@ Compatibilidade:
 - `engine.pathToPoints(data)`
 - `engine.textToPoints(text)`
 - `engine.setParticleRangeMaterial(start, end, typeIndex)`
+- `engine.clearSceneNodes()`
+- `engine.registerSceneNode(name, descriptor)`
+- `engine.nameRange(name, start, end, descriptor?)`
+- `engine.getSceneNode(name)`
+- `engine.listSceneNodes()`
+- `engine.clearFxFragments()`
+- `engine.spawnBurst(options)`
+- `engine.spawnDebris(options)`
+- `engine.spawnFireJet(options)`
+- `engine.spawnEngineExhaust(options)`
+- `engine.spawnSmokeColumn(options)`
+- `engine.spawnWaterFlow(options)`
 - acesso controlado aos arrays do engine quando necessario, como nos presets complexos
 
 ## Erros comuns a evitar
@@ -132,6 +145,7 @@ Compatibilidade:
 - nao inventar parametros como `height`, `detail`, `slices` em `composeOrb` se eles nao forem suportados
 - nao depender de JSON declarativo como estrategia principal
 - nao usar apenas uma orb central e um gradiente como resposta padrao
+- nao gerar cenas novas da IA sem nomear os elementos principais
 
 ## Estrategias para cenas mais ricas
 
@@ -140,14 +154,36 @@ Compatibilidade:
 - usar `box`, `path`, `matrix`, `ring` e composicao manual quando necessario
 - usar mais de um material quando fizer sentido
 - usar offsets diferentes para formar estruturas legiveis
-- estudar os presets `solarSystem.js` e `earth.js` antes de propor cenas complexas
+- usar FX-lite para explosao, debris, fogo, agua, fumaça e impacto visual quando fizer sentido
+- nomear elemento principal, elementos secundarios e FX persistentes
+- estudar os presets `presets/solar-system/script.js`, `presets/earth/script.js`, `presets/saturn/script.js` e `presets/house/script.js` antes de propor cenas complexas
+
+## Scene nodes e FX
+
+O agente agora deve planejar objetos importantes e FX persistentes em `scene_nodes`.
+
+Convencao recomendada:
+
+- volumes e massas: `house_body`, `house_roof`, `river_main`
+- FX persistentes: `fx_chimney_smoke`, `fx_campfire_flames`, `fx_river_flow`
+
+Regra pratica:
+
+- se `scene_nodes` indicar `kind: "fx"`, prefira mapear isso para `spawnFireJet`, `spawnEngineExhaust`, `spawnSmokeColumn`, `spawnWaterFlow`, `spawnBurst` ou `spawnDebris`
+- use `name` no helper de FX para manter identidade estavel entre iteracoes
+
+Regra semantica para fogo:
+
+- fogueira, tocha e chama organica: `spawnFireJet`
+- foguete, motor e propulsao direcional: `spawnEngineExhaust`
 
 ## Convencoes
 
 - prefira JavaScript imperativo para cenas complexas
-- use os presets `solarSystem.js` e `earth.js` como referencia de estilo
+- use os presets complexos atuais do repositorio como referencia de estilo
 - JSON declarativo nao deve ser a abordagem principal
 - `matrix` e `path` continuam uteis para formas iconicas
+- scripts novos da IA devem tratar cada elemento importante como objeto nomeado
 
 ## Checklist de qualidade
 

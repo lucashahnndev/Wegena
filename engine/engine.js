@@ -98,6 +98,14 @@ class WegenaEngine {
             env: { rotation: 0, rotationSpeed: 0 },
             updaters: [],
             onUpdate: null,
+            fx: {
+                fragments: [],
+                nextId: 1
+            },
+            sceneNodes: {
+                byName: {},
+                order: []
+            },
             lastPayload: null 
         };
 
@@ -564,6 +572,473 @@ class WegenaEngine {
 
     setParticleSize(v) { if (this.matUniforms) this.matUniforms.u_size.value = v; }
 
+    clearFxFragments() {
+        this.visualState.fx.fragments = [];
+    }
+
+    clearSceneNodes() {
+        this.visualState.sceneNodes.byName = {};
+        this.visualState.sceneNodes.order = [];
+    }
+
+    registerSceneNode(name, descriptor = {}) {
+        if (!name || typeof name !== 'string') {
+            throw new Error('Scene node name is required.');
+        }
+        const normalizedName = name.trim();
+        if (!normalizedName) {
+            throw new Error('Scene node name is required.');
+        }
+        const prev = this.visualState.sceneNodes.byName[normalizedName] || {};
+        const next = {
+            name: normalizedName,
+            start: descriptor.start ?? prev.start ?? null,
+            end: descriptor.end ?? prev.end ?? null,
+            kind: descriptor.kind ?? prev.kind ?? null,
+            material: descriptor.material ?? prev.material ?? null,
+            tags: Array.isArray(descriptor.tags) ? [...descriptor.tags] : (prev.tags || []),
+            meta: descriptor.meta ? { ...descriptor.meta } : (prev.meta || {}),
+            source: descriptor.source ?? prev.source ?? null
+        };
+        this.visualState.sceneNodes.byName[normalizedName] = next;
+        if (!this.visualState.sceneNodes.order.includes(normalizedName)) {
+            this.visualState.sceneNodes.order.push(normalizedName);
+        }
+        return next;
+    }
+
+    nameRange(name, start, end, descriptor = {}) {
+        return this.registerSceneNode(name, {
+            ...descriptor,
+            start,
+            end
+        });
+    }
+
+    getSceneNode(name) {
+        return this.visualState.sceneNodes.byName[name] || null;
+    }
+
+    listSceneNodes() {
+        return this.visualState.sceneNodes.order.map((name) => this.visualState.sceneNodes.byName[name]).filter(Boolean);
+    }
+
+    _spawnFxFragment(options = {}) {
+        const pCount = this.config.particleCount;
+        const start = Math.max(0, Math.min(pCount - 1, options.start ?? 0));
+        const end = Math.max(start, Math.min(pCount, options.end ?? start));
+        const center = options.center || { x: 0, y: 0, z: 0 };
+        const velocity = options.velocity || { x: 0, y: 0, z: 0 };
+        const color = options.color ? new THREE.Color(options.color) : null;
+        const secondaryColor = options.secondaryColor ? new THREE.Color(options.secondaryColor) : null;
+        const spread = options.spread || { x: 0, y: 0, z: 0 };
+        const rotation = options.rotation || 0;
+        const angularVelocity = options.angularVelocity || 0;
+        const fragment = {
+            id: this.visualState.fx.nextId++,
+            start,
+            end,
+            center: { x: center.x || 0, y: center.y || 0, z: center.z || 0 },
+            velocity: { x: velocity.x || 0, y: velocity.y || 0, z: velocity.z || 0 },
+            gravity: options.gravity ?? -18,
+            drag: options.drag ?? 0.985,
+            bounce: options.bounce ?? 0.35,
+            floorY: options.floorY ?? -60,
+            life: options.life ?? 1.4,
+            age: 0,
+            rotation,
+            angularVelocity,
+            fade: options.fade ?? true,
+            kind: options.kind || 'generic',
+            color,
+            secondaryColor,
+            material: options.material,
+            waveAmp: options.waveAmp ?? 0,
+            waveFreq: options.waveFreq ?? 0,
+            drift: options.drift || { x: 0, y: 0, z: 0 },
+            spread: { x: spread.x || 0, y: spread.y || 0, z: spread.z || 0 }
+        };
+
+        for (let i = start; i < end; i++) {
+            const i3 = i * 3;
+            const rx = (Math.random() - 0.5) * fragment.spread.x;
+            const ry = (Math.random() - 0.5) * fragment.spread.y;
+            const rz = (Math.random() - 0.5) * fragment.spread.z;
+            this.basePositions[i3] = this.targetPositions[i3] = fragment.center.x + rx;
+            this.basePositions[i3 + 1] = this.targetPositions[i3 + 1] = fragment.center.y + ry;
+            this.basePositions[i3 + 2] = this.targetPositions[i3 + 2] = fragment.center.z + rz;
+            if (fragment.color) {
+                this.targetColors[i3] = fragment.color.r;
+                this.targetColors[i3 + 1] = fragment.color.g;
+                this.targetColors[i3 + 2] = fragment.color.b;
+            }
+            this.roles[i] = 2;
+        }
+
+        if (fragment.material !== undefined) {
+            this.setParticleRangeMaterial(start, end, fragment.material);
+        }
+
+        if (options.name) {
+            this.nameRange(options.name, start, end, {
+                kind: options.kind || 'fx',
+                material: fragment.material,
+                tags: options.tags || ['fx'],
+                source: 'fx'
+            });
+        }
+
+        this.visualState.fx.fragments.push(fragment);
+        return fragment;
+    }
+
+    spawnBurst(options = {}) {
+        const count = Math.max(1, options.count ?? 1200);
+        const start = Math.max(0, Math.min(this.config.particleCount - 1, options.start ?? 0));
+        const end = Math.max(start + 1, Math.min(this.config.particleCount, options.end ?? (start + count)));
+        const center = options.center || { x: 0, y: 0, z: 0 };
+        const baseSpeed = options.speed ?? 36;
+        const spread = options.spread || 10;
+        const velocityJitter = options.velocityJitter ?? 0.45;
+        const color = options.color || '#ffb347';
+        const material = options.material ?? 0;
+        const fragmentCount = Math.max(3, options.fragments ?? 12);
+        const fragmentSize = Math.max(1, Math.floor((end - start) / fragmentCount));
+        const created = [];
+
+        for (let f = 0; f < fragmentCount; f++) {
+            const fragStart = start + f * fragmentSize;
+            const fragEnd = f === fragmentCount - 1 ? end : Math.min(end, fragStart + fragmentSize);
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            const dir = {
+                x: Math.sin(phi) * Math.cos(theta),
+                y: Math.sin(phi) * Math.sin(theta),
+                z: Math.cos(phi)
+            };
+            const speed = baseSpeed * (0.6 + Math.random() * 0.9);
+            created.push(this._spawnFxFragment({
+                start: fragStart,
+                end: fragEnd,
+                center,
+                velocity: {
+                    x: dir.x * speed * (1 + (Math.random() - 0.5) * velocityJitter),
+                    y: dir.y * speed * (1 + (Math.random() - 0.5) * velocityJitter) + (options.upwardBias || 0),
+                    z: dir.z * speed * (1 + (Math.random() - 0.5) * velocityJitter)
+                },
+                gravity: options.gravity ?? -22,
+                drag: options.drag ?? 0.976,
+                bounce: options.bounce ?? 0.26,
+                floorY: options.floorY ?? -60,
+                life: options.life ?? 1.2,
+                color,
+                material,
+                angularVelocity: (Math.random() - 0.5) * 5,
+                spread: { x: spread, y: spread, z: spread }
+            }));
+        }
+
+        return created;
+    }
+
+    spawnDebris(options = {}) {
+        return this.spawnBurst({
+            ...options,
+            material: options.material ?? 3,
+            color: options.color || '#8a6a52',
+            gravity: options.gravity ?? -30,
+            drag: options.drag ?? 0.982,
+            bounce: options.bounce ?? 0.38,
+            speed: options.speed ?? 24,
+            life: options.life ?? 1.8,
+            upwardBias: options.upwardBias ?? 8
+        });
+    }
+
+    spawnSmokeColumn(options = {}) {
+        const count = Math.max(1, options.count ?? 1000);
+        const start = Math.max(0, Math.min(this.config.particleCount - 1, options.start ?? 0));
+        const end = Math.max(start + 1, Math.min(this.config.particleCount, options.end ?? (start + count)));
+        const center = options.center || { x: 0, y: 0, z: 0 };
+        const fragmentCount = Math.max(3, options.fragments ?? 8);
+        const fragmentSize = Math.max(1, Math.floor((end - start) / fragmentCount));
+        const created = [];
+
+        for (let f = 0; f < fragmentCount; f++) {
+            const fragStart = start + f * fragmentSize;
+            const fragEnd = f === fragmentCount - 1 ? end : Math.min(end, fragStart + fragmentSize);
+            created.push(this._spawnFxFragment({
+                start: fragStart,
+                end: fragEnd,
+                center: {
+                    x: center.x + (Math.random() - 0.5) * 6,
+                    y: center.y + Math.random() * 6,
+                    z: center.z + (Math.random() - 0.5) * 6
+                },
+                velocity: {
+                    x: (Math.random() - 0.5) * 3,
+                    y: 8 + Math.random() * 6,
+                    z: (Math.random() - 0.5) * 3
+                },
+                gravity: options.gravity ?? -2,
+                drag: options.drag ?? 0.992,
+                bounce: 0,
+                floorY: options.floorY ?? -1000,
+                life: options.life ?? 2.4,
+                color: options.color || '#b0b0b0',
+                material: options.material ?? 0,
+                angularVelocity: (Math.random() - 0.5) * 1.5,
+                spread: { x: 8, y: 8, z: 8 }
+            }));
+        }
+        return created;
+    }
+
+    spawnFireJet(options = {}) {
+        const count = Math.max(1, options.count ?? 1800);
+        const start = Math.max(0, Math.min(this.config.particleCount - 1, options.start ?? 0));
+        const end = Math.max(start + 1, Math.min(this.config.particleCount, options.end ?? (start + count)));
+        const center = options.center || { x: 0, y: 0, z: 0 };
+        const fragmentCount = Math.max(4, options.fragments ?? 12);
+        const fragmentSize = Math.max(1, Math.floor((end - start) / fragmentCount));
+        const created = [];
+
+        for (let f = 0; f < fragmentCount; f++) {
+            const fragStart = start + f * fragmentSize;
+            const fragEnd = f === fragmentCount - 1 ? end : Math.min(end, fragStart + fragmentSize);
+            created.push(this._spawnFxFragment({
+                start: fragStart,
+                end: fragEnd,
+                center: {
+                    x: center.x + (Math.random() - 0.5) * 4,
+                    y: center.y + Math.random() * 2,
+                    z: center.z + (Math.random() - 0.5) * 4
+                },
+                velocity: {
+                    x: (Math.random() - 0.5) * 4,
+                    y: 12 + Math.random() * 8,
+                    z: (Math.random() - 0.5) * 4
+                },
+                gravity: options.gravity ?? -6,
+                drag: options.drag ?? 0.988,
+                bounce: 0,
+                floorY: options.floorY ?? -1000,
+                life: options.life ?? 1.5,
+                color: options.color || '#ff9c3c',
+                secondaryColor: options.secondaryColor || '#ff3c1f',
+                material: options.material ?? 0,
+                kind: 'fire',
+                angularVelocity: (Math.random() - 0.5) * 2.4,
+                waveAmp: options.waveAmp ?? 1.6,
+                waveFreq: options.waveFreq ?? 4.2,
+                spread: { x: 4, y: 6, z: 4 }
+            }));
+        }
+        return created;
+    }
+
+    spawnEngineExhaust(options = {}) {
+        const count = Math.max(1, options.count ?? 3200);
+        const start = Math.max(0, Math.min(this.config.particleCount - 1, options.start ?? 0));
+        const end = Math.max(start + 1, Math.min(this.config.particleCount, options.end ?? (start + count)));
+        const center = options.center || options.origin || { x: 0, y: 0, z: 0 };
+        const direction = options.direction || { x: 0, y: -1, z: 0 };
+        const fragmentCount = Math.max(6, options.fragments ?? 18);
+        const fragmentSize = Math.max(1, Math.floor((end - start) / fragmentCount));
+        const created = [];
+        const dirLen = Math.hypot(direction.x || 0, direction.y || 0, direction.z || 0) || 1;
+        const dir = {
+            x: (direction.x || 0) / dirLen,
+            y: (direction.y || -1) / dirLen,
+            z: (direction.z || 0) / dirLen
+        };
+        const speed = options.speed ?? 26;
+        const coneSpread = options.coneSpread ?? 0.42;
+        const plumeLength = options.plumeLength ?? 5.5;
+
+        for (let f = 0; f < fragmentCount; f++) {
+            const fragStart = start + f * fragmentSize;
+            const fragEnd = f === fragmentCount - 1 ? end : Math.min(end, fragStart + fragmentSize);
+            const t = fragmentCount <= 1 ? 0 : f / (fragmentCount - 1);
+            const lateralScale = 1.5 + t * 8.5;
+            const coreBrightness = 1 - t * 0.6;
+            created.push(this._spawnFxFragment({
+                start: fragStart,
+                end: fragEnd,
+                center: {
+                    x: center.x + dir.x * plumeLength * t,
+                    y: center.y + dir.y * plumeLength * t,
+                    z: center.z + dir.z * plumeLength * t
+                },
+                velocity: {
+                    x: dir.x * (speed + Math.random() * 8) + (Math.random() - 0.5) * coneSpread * lateralScale,
+                    y: dir.y * (speed + Math.random() * 10) + (Math.random() - 0.5) * coneSpread * lateralScale * 0.65,
+                    z: dir.z * (speed + Math.random() * 8) + (Math.random() - 0.5) * coneSpread * lateralScale
+                },
+                gravity: options.gravity ?? 0,
+                drag: options.drag ?? 0.982,
+                bounce: 0,
+                floorY: options.floorY ?? -1000,
+                life: options.life ?? (0.8 + t * 0.7),
+                color: t < 0.28 ? (options.coreColor || '#fff4cf') : (options.color || '#ffd166'),
+                secondaryColor: t < 0.35 ? (options.secondaryColor || '#ff8a2a') : (options.tailColor || '#ff4d1f'),
+                material: options.material ?? 0,
+                kind: 'engine_exhaust',
+                angularVelocity: (Math.random() - 0.5) * 1.4,
+                waveAmp: options.waveAmp ?? (0.8 + t * 1.6),
+                waveFreq: options.waveFreq ?? (5.4 + t * 1.2),
+                drift: {
+                    x: (Math.random() - 0.5) * 0.4,
+                    y: 0,
+                    z: (Math.random() - 0.5) * 0.4
+                },
+                spread: {
+                    x: 1.2 + lateralScale * coreBrightness,
+                    y: 1.6 + t * 3.4,
+                    z: 1.2 + lateralScale * coreBrightness
+                }
+            }));
+        }
+        return created;
+    }
+
+    spawnWaterFlow(options = {}) {
+        const count = Math.max(1, options.count ?? 2000);
+        const start = Math.max(0, Math.min(this.config.particleCount - 1, options.start ?? 0));
+        const end = Math.max(start + 1, Math.min(this.config.particleCount, options.end ?? (start + count)));
+        const center = options.center || { x: 0, y: 0, z: 0 };
+        const direction = options.direction || { x: 1, y: 0, z: 0 };
+        const fragmentCount = Math.max(4, options.fragments ?? 14);
+        const fragmentSize = Math.max(1, Math.floor((end - start) / fragmentCount));
+        const created = [];
+        const dirLen = Math.hypot(direction.x || 0, direction.y || 0, direction.z || 0) || 1;
+        const dir = {
+            x: (direction.x || 0) / dirLen,
+            y: (direction.y || 0) / dirLen,
+            z: (direction.z || 0) / dirLen
+        };
+        const speed = options.speed ?? 14;
+
+        for (let f = 0; f < fragmentCount; f++) {
+            const fragStart = start + f * fragmentSize;
+            const fragEnd = f === fragmentCount - 1 ? end : Math.min(end, fragStart + fragmentSize);
+            created.push(this._spawnFxFragment({
+                start: fragStart,
+                end: fragEnd,
+                center: {
+                    x: center.x + dir.x * f * 4,
+                    y: center.y + (Math.random() - 0.5) * 2,
+                    z: center.z + dir.z * f * 4
+                },
+                velocity: {
+                    x: dir.x * speed + (Math.random() - 0.5) * 2,
+                    y: dir.y * speed + (Math.random() - 0.5) * 0.8,
+                    z: dir.z * speed + (Math.random() - 0.5) * 2
+                },
+                gravity: options.gravity ?? -4,
+                drag: options.drag ?? 0.993,
+                bounce: options.bounce ?? 0.12,
+                floorY: options.floorY ?? center.y - 2,
+                life: options.life ?? 2.2,
+                color: options.color || '#3cb6ff',
+                secondaryColor: options.secondaryColor || '#8cecff',
+                material: options.material ?? 0,
+                kind: 'water',
+                angularVelocity: (Math.random() - 0.5) * 0.8,
+                waveAmp: options.waveAmp ?? 1.2,
+                waveFreq: options.waveFreq ?? 2.8,
+                spread: { x: 6, y: 2, z: 6 }
+            }));
+        }
+        return created;
+    }
+
+    _updateFxFragments(delta) {
+        const fragments = this.visualState.fx.fragments;
+        if (!fragments?.length) return;
+        const alive = [];
+        for (const fragment of fragments) {
+            fragment.age += delta;
+            if (fragment.age >= fragment.life) {
+                continue;
+            }
+
+            fragment.velocity.x *= fragment.drag;
+            fragment.velocity.y = fragment.velocity.y * fragment.drag + fragment.gravity * delta;
+            fragment.velocity.z *= fragment.drag;
+            fragment.center.x += fragment.velocity.x * delta;
+            fragment.center.y += fragment.velocity.y * delta;
+            fragment.center.z += fragment.velocity.z * delta;
+            fragment.center.x += (fragment.drift?.x || 0) * delta;
+            fragment.center.y += (fragment.drift?.y || 0) * delta;
+            fragment.center.z += (fragment.drift?.z || 0) * delta;
+            fragment.rotation += fragment.angularVelocity * delta;
+
+            if (fragment.center.y < fragment.floorY) {
+                fragment.center.y = fragment.floorY;
+                if (Math.abs(fragment.velocity.y) > 0.5) {
+                    fragment.velocity.y = Math.abs(fragment.velocity.y) * fragment.bounce;
+                    fragment.velocity.x *= 0.92;
+                    fragment.velocity.z *= 0.92;
+                } else {
+                    fragment.velocity.y = 0;
+                }
+            }
+
+            const fadeT = fragment.fade ? Math.max(0, 1 - fragment.age / fragment.life) : 1;
+            const cos = Math.cos(fragment.rotation);
+            const sin = Math.sin(fragment.rotation);
+            const wave = fragment.waveAmp
+                ? Math.sin(fragment.age * fragment.waveFreq + fragment.id * 0.37) * fragment.waveAmp
+                : 0;
+            for (let i = fragment.start; i < fragment.end; i++) {
+                const i3 = i * 3;
+                const localX = this.basePositions[i3] - fragment.center.x;
+                const localY = this.basePositions[i3 + 1] - fragment.center.y;
+                const localZ = this.basePositions[i3 + 2] - fragment.center.z;
+                const rotX = localX * cos - localZ * sin;
+                const rotZ = localX * sin + localZ * cos;
+                let targetX = fragment.center.x + rotX;
+                let targetY = fragment.center.y + localY;
+                let targetZ = fragment.center.z + rotZ;
+
+                if (fragment.kind === 'fire') {
+                    targetX += Math.sin(fragment.age * 6 + i * 0.01) * (0.4 + wave * 0.2);
+                    targetZ += Math.cos(fragment.age * 5 + i * 0.013) * (0.4 + wave * 0.2);
+                    targetY += Math.abs(wave) * 0.6;
+                } else if (fragment.kind === 'engine_exhaust') {
+                    targetX += Math.sin(fragment.age * 7.5 + i * 0.012) * (0.28 + Math.abs(wave) * 0.18);
+                    targetZ += Math.cos(fragment.age * 6.8 + i * 0.011) * (0.28 + Math.abs(wave) * 0.18);
+                    targetY += wave * 0.18;
+                } else if (fragment.kind === 'water') {
+                    targetY += wave * 0.35;
+                    targetX += Math.sin(fragment.age * 3 + i * 0.005) * 0.25;
+                    targetZ += Math.cos(fragment.age * 2.7 + i * 0.006) * 0.25;
+                }
+
+                this.targetPositions[i3] = targetX;
+                this.targetPositions[i3 + 1] = targetY;
+                this.targetPositions[i3 + 2] = targetZ;
+
+                if (fragment.color) {
+                    const mixT = fragment.secondaryColor
+                        ? Math.max(0, Math.min(1, (fragment.kind === 'fire' || fragment.kind === 'engine_exhaust') ? (1 - fadeT) : (0.5 + wave * 0.08)))
+                        : 0;
+                    const r = fragment.secondaryColor ? (fragment.color.r * (1 - mixT) + fragment.secondaryColor.r * mixT) : fragment.color.r;
+                    const g = fragment.secondaryColor ? (fragment.color.g * (1 - mixT) + fragment.secondaryColor.g * mixT) : fragment.color.g;
+                    const b = fragment.secondaryColor ? (fragment.color.b * (1 - mixT) + fragment.secondaryColor.b * mixT) : fragment.color.b;
+                    const alphaTint = fragment.kind === 'water' ? (0.7 + fadeT * 0.3) : fadeT;
+                    this.targetColors[i3] = r * alphaTint;
+                    this.targetColors[i3 + 1] = g * alphaTint;
+                    this.targetColors[i3 + 2] = b * alphaTint;
+                }
+            }
+
+            alive.push(fragment);
+        }
+        this.visualState.fx.fragments = alive;
+    }
+
     setControlsManager(manager) {
         this.controlsManager = manager || null;
     }
@@ -828,6 +1303,8 @@ class WegenaEngine {
             this.visualState.onUpdate = null;
             this.visualState.env.rotationSpeed = 0;
             this.visualState.env.rotation = 0;
+            this.clearFxFragments();
+            this.clearSceneNodes();
             this._resetBackgroundToDefault();
 
             handler(this);
@@ -908,6 +1385,18 @@ class WegenaEngine {
         if (modifiers) this._applyModifiers(start, end, modifiers);
         if (animation) this._registerLocalAnimation(animation, start, end);
         if (el.material !== undefined) this.setParticleRangeMaterial(start, end, el.material);
+        const nodeName = el.name || data.name || generator?.data?.name;
+        if (nodeName) {
+            this.nameRange(nodeName, start, end, {
+                kind: generator?.type || type || 'starfield',
+                material: el.material,
+                tags: data.tags || el.tags || [],
+                meta: {
+                    animation: animation?.type || null
+                },
+                source: 'loadElement'
+            });
+        }
     }
 
     _runGenerator(type, data, start, end) {
@@ -1231,6 +1720,7 @@ class WegenaEngine {
         this.camera.position.x = nav.pan.x += (nav.pan.targetX - nav.pan.x) * 0.1; this.camera.position.y = nav.pan.y += (nav.pan.targetY - nav.pan.y) * 0.1;
         this.points.rotation.x = this.pointsPhysical.rotation.x = (this.points.rotation.x + (nav.rotation.x - this.points.rotation.x) * 0.1); this.points.rotation.y = this.pointsPhysical.rotation.y = (this.points.rotation.y + (nav.rotation.y - this.points.rotation.y) * 0.1);
         this._tickBackground(time); if (this.visualState.onUpdate) this.visualState.onUpdate(time, this.visualState.clock.getDelta());
+        this._updateFxFragments(delta);
         if (this.matUniforms) this.matUniforms.u_time.value = time; this.geometry.attributes.position.needsUpdate = true; this.geometry.attributes.color.needsUpdate = true; this.geometry.attributes.materialType.needsUpdate = true; this.geometry.attributes.role.needsUpdate = true;
         this._updateLineConnections(); if (this.metaballsEnabled) { this.pointsPhysical.visible = false; this.renderer.render(this.scene, this.camera); this.pointsPhysical.visible = true; this._renderMetaballs(); } else { this.renderer.render(this.scene, this.camera); }
         const settleSample = this._measureSceneSettle();

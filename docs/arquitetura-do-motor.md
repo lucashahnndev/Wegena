@@ -255,8 +255,10 @@ temp_sessions/<sessionId>/
 O `memory.json` guarda contexto de trabalho:
 
 - `goal`
+- `scene_spec`
 - `style_intent`
 - `scene_plan`
+- `scene_nodes`
 - `design_rationale`
 - `change_summary`
 - `technical_notes`
@@ -347,3 +349,53 @@ Se o objetivo for transformar isso em produto mais forte, os proximos passos nat
 Em uma frase:
 
 o Wegena e um motor de composicao visual baseado em particulas, controlado por `scene scripts`, com supervisao de versao e validacao; a IA entra como uma camada opcional de operacao, nao como a ideia central do sistema.
+### Pipeline atual do agente
+
+O backend nao trabalha mais como um gerador monolitico de script em uma unica chamada.
+
+Hoje o fluxo principal e:
+
+1. classificar o prompt
+2. selecionar referencias reais
+3. gerar uma `scene_spec`
+4. gerar um `scene_plan`
+5. compor o script
+6. validar runtime
+7. rodar heuristica de qualidade
+8. rodar checagem de aderencia a spec
+9. rodar analise espacial leve
+10. entrar em `fixer` se necessario
+
+### O que a `scene_spec` faz
+
+A `scene_spec` formaliza intencao antes do script.
+
+Ela pode incluir:
+
+- `subject_type`
+- `readability_priority`
+- `detail_level`
+- `camera_goal`
+- `required_parts`
+- `required_fx`
+- `must_preserve`
+- `anti_goals`
+- `acceptance_checks`
+- `scene_nodes`
+
+Na pratica, isso evita aceitar cenas que passam tecnicamente mas nao cumprem o pedido visual.
+
+### O que a analise espacial leve faz
+
+Antes da critica visual por screenshot, o supervisor agora ja consegue verificar alguns sinais espaciais e semanticos.
+
+Exemplos:
+
+- foguete sem `spawnEngineExhaust`
+- exaustao sem direcao explicita
+- exaustao apontando para cima em vez de para baixo
+- lancamento sem base nomeada
+- camera sem `setFOV(...)`
+- camera sem `targetZoom`
+
+Isso ainda nao substitui uma critica visual real, mas ja reduz bastante os falsos positivos.

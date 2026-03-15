@@ -44,6 +44,16 @@ Ou seja:
 - com IA: o usuario descreve e o sistema gera script
 - sem IA: o usuario escreve script diretamente para o motor
 
+No estado atual do repositorio, essa camada de IA ja nao e apenas um "gerador de texto".
+
+Ela trabalha com:
+
+- `scene_spec` para formalizar intencao
+- `scene_plan` para planejar a cena
+- `scene_nodes` para dar identidade estavel aos elementos
+- `composer` para escrever o script
+- `fixer` para corrigir quando a cena nao cumpre o contrato
+
 ## Formato principal de uso
 
 O Wegena e script-first.
@@ -120,6 +130,16 @@ Na arvore canonica do projeto, os arquivos principais sao:
 - `engine-api.md`: API real do motor
 - `presets/`: presets reais do sistema
 
+Capacidades importantes ja presentes:
+
+- scripts com metadados
+- objetos nomeados
+- FX-lite semantico
+- validacao tecnica por runtime
+- heuristica anti-cena-rasa
+- checagem de aderencia a `scene_spec`
+- analise espacial leve antes de aceitar a entrega
+
 ## Como o projeto deve ser entendido arquiteturalmente
 
 A arquitetura desejada e esta:
@@ -185,6 +205,67 @@ Responsabilidades:
 ### 5. IA
 
 A IA e uma camada opcional para operar o motor mais rapidamente.
+
+No estado atual, o fluxo do agente pode ser entendido assim:
+
+1. classificar o prompt
+2. selecionar referencias reais
+3. gerar `scene_spec`
+4. gerar `scene_plan`
+5. compor o script
+6. validar runtime
+7. checar qualidade
+8. checar aderencia a spec
+9. rodar analise espacial leve
+10. corrigir em `fixer` quando necessario
+
+Esse fluxo existe para evitar que cenas validas tecnicamente sejam aceitas mesmo estando fracas visualmente ou incoerentes com o pedido.
+
+## Objetos nomeados e scene nodes
+
+O sistema agora depende de identidade estavel para elementos importantes.
+
+Isso significa que scripts novos da IA devem nomear:
+
+- sujeito principal
+- massas secundarias
+- FX persistentes
+- estruturas que podem ser editadas depois
+
+Exemplos:
+
+- `house_main`
+- `house_roof`
+- `river_main`
+- `fx_chimney_smoke`
+- `fx_engine_exhaust`
+
+Essa camada de identidade existe para:
+
+- manter continuidade entre versoes
+- permitir diffs mais estaveis
+- tornar o `fixer` menos destrutivo
+- permitir checagem contra a spec
+
+## FX-lite e semantica de fogo
+
+O motor ja nao trata fogo como um unico efeito generico.
+
+Hoje e importante distinguir:
+
+- `spawnFireJet(...)` para fogo ascendente, como fogueira, tocha e chama organica
+- `spawnEngineExhaust(...)` para propulsao direcional, como foguete, turbina e lancamento
+
+Essa diferenca e importante porque um foguete nao pede "fogo subindo". Ele pede exaustao projetada para baixo ou na direcao de propulsao.
+
+## O que ainda faz sentido evoluir
+
+Mesmo com esse estado mais robusto, ainda existem proximos passos claros:
+
+- primitives geometricas mais gerais para formas reconheciveis
+- quality modes `fast | balanced | high`
+- critica visual com screenshot no supervisor
+- edicao mais orientada por blocos/nodes, em vez de reescrita total
 
 ## Separacao desejada entre motor e demo
 

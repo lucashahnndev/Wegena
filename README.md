@@ -2,35 +2,46 @@
 
 Wegena e uma engine visual de composicao por particulas, orientada a script.
 
-O centro do projeto nao e a IA e nem a demo web. O centro e o runtime visual: um sistema que usa particulas como materia base para construir cena, atmosfera, interface, movimento e volume.
+O centro do projeto nao e a IA e nem a demo web. O centro e o runtime visual: um sistema que usa particulas como materia base para construir cena, atmosfera, interface, movimento, FX e volume.
 
-Hoje o repositorio esta organizado em tres camadas principais:
+## O Que O Projeto E
 
-- `engine/`: runtime visual e controles reutilizaveis
-- `demo/`: interface oficial que consome o motor
-- `server/`: FastAPI, supervisor de sessao e validacao
+O Wegena hoje deve ser entendido assim:
 
-Recursos compartilhados continuam fora dessas camadas:
-
-- `presets/`
-- `examples/`
-- `templates/`
-- `docs/`
-- `engine-api.md`
-- `scene-script.md`
-
-## Posicionamento
-
-O Wegena deve ser entendido assim:
-
-- motor primeiro
-- script-first como interface principal de cena
+- engine first
+- scene script em JavaScript como interface principal
 - demo como consumidor oficial
-- IA como camada opcional de operacao
+- IA como camada opcional de operacao e iteracao
 
 Isso significa que o projeto nao deve evoluir para um gerador de HTML/React nem para um sistema preso a JSON declarativo estreito. A unidade criativa principal continua sendo um arquivo JavaScript que opera o engine diretamente.
 
-Exemplo conceitual:
+## Highlights
+
+- engine particulado em Three.js com camera, shaders, materiais e background procedural
+- `scene-script.js` como formato oficial de cena
+- sessao com memoria curta, historico versionado e screenshots
+- agente com pipeline `scene_spec -> scene_plan -> composer -> fixer`
+- objetos nomeados para estabilidade entre iteracoes
+- FX-lite com `burst`, `debris`, `smoke`, `fire`, `water` e `engine exhaust`
+- supervisor com validacao tecnica, heuristica de qualidade, spec check e analise espacial leve
+
+## Exemplos Visuais
+
+Snapshot da demo, cena tipo `sky-house`:
+
+![Demo snapshot sky house](snapshot-sky-house.png)
+
+Snapshot da demo, cena tipo `saturn`:
+
+![Demo snapshot saturn](snapshot-saturn.png)
+
+Snapshot da demo, cena tipo `cabana`:
+
+![Demo snapshot cabana](snapshot-cabana.png)
+
+Se voce quiser ver os pacotes permanentes, os presets continuam com `manifest.json` e `screenshot.png` em `presets/`.
+
+## Exemplo Minimo
 
 ```js
 function scene(engine) {
@@ -42,6 +53,7 @@ function scene(engine) {
     ]
   });
 
+  engine.setFOV(72);
   engine.setDensity(70000, false);
   engine.setParticleSize(1.2);
   engine.composeStarfield();
@@ -56,7 +68,7 @@ scene.meta = {
 module.exports = scene;
 ```
 
-O formato antigo com `module.exports = function(engine) { ... }` continua aceito, mas o formato oficial agora inclui metadados de versao no proprio script.
+O formato antigo com `module.exports = function(engine) { ... }` continua aceito, mas o formato oficial agora inclui metadados no proprio script.
 
 ## Estrutura
 
@@ -87,13 +99,13 @@ O formato antigo com `module.exports = function(engine) { ... }` continua aceito
 └── requirements.txt
 ```
 
-## O Que Cada Parte Faz
+## Principais Camadas
 
 ### `engine/`
 
 Contem o runtime visual e a camada de controles reutilizaveis.
 
-- `engine/engine.js`: camera, renderer, buffers, materiais, lifecycle, scripts e estado visual
+- `engine/engine.js`: camera, renderer, buffers, materiais, lifecycle, scripts, scene nodes e FX-lite
 - `engine/controls.js`: orbit, fly, zoom, reset, gizmo, resize e HUD basico do viewport
 
 ### `demo/`
@@ -108,37 +120,60 @@ Contem a interface oficial do projeto.
 
 Contem a camada operacional.
 
-- `server/server_fastapi.py`: entrada canonica do backend
-- `server/scene_supervisor.py`: persistencia, versoes e memoria de sessao
+- `server/server_fastapi.py`: entrada canonica do backend e orquestrador do agente
+- `server/scene_supervisor.py`: persistencia, versoes, screenshots e memoria de sessao
 - `server/validator.js`: validacao do scene script
 
-## Pacote De Preset
+## Pipeline Atual Do Agente
 
-O loader agora trata preset/scene como pacote com manifesto.
+Hoje o fluxo principal de IA e:
 
-Formato canonico:
+1. prompt do usuario
+2. `scene_spec`
+3. `scene_plan`
+4. `composer`
+5. `validator`
+6. heuristica de qualidade
+7. checagem de aderencia a spec
+8. analise espacial leve
+9. `fixer` se necessario
 
-```text
-presets/<id>/
-├── manifest.json
-├── scene-script.js | scene.json
-└── screenshot.png
-```
+Esse pipeline existe para evitar respostas tecnicamente validas mas visualmente pobres.
 
-O `manifest.json` define pelo menos:
+## Objetos Nomeados
 
-- `id`
-- `title`
-- `format`
-- `entrypoint`
-- `engineVersion`
-- `sceneScriptApiVersion`
+Scripts novos da IA devem tratar elementos importantes como objetos nomeados.
 
-## Requisitos
+Exemplos:
 
-- `python3`
-- `node`
-- ambiente com suporte a `venv`
+- `house_main`
+- `house_roof`
+- `river_main`
+- `fx_chimney_smoke`
+- `fx_engine_exhaust`
+
+Isso ajuda em:
+
+- continuidade entre iteracoes
+- diffs mais estaveis
+- updates seletivos
+- checagem de aderencia a spec
+
+## FX-Lite
+
+O engine hoje suporta uma camada leve de FX com helpers semanticos:
+
+- `spawnBurst(...)`
+- `spawnDebris(...)`
+- `spawnFireJet(...)`
+- `spawnEngineExhaust(...)`
+- `spawnSmokeColumn(...)`
+- `spawnWaterFlow(...)`
+
+Regra pratica:
+
+- `spawnFireJet`: fogueira, tocha, chama organica
+- `spawnEngineExhaust`: foguete, turbina, propulsao direcional
 
 ## Como Rodar
 
@@ -180,18 +215,23 @@ Observacoes:
 - o backend so aceita modelos listados em `OPENAI_MODELS` e `GEMINI_MODELS`
 - se o provider default for `gemini`, basta preencher `GEMINI_API_KEY`
 
-## Fluxo Atual
+## Exemplos E Presets
 
-1. A demo abre em `demo/index.html`, servida pelo FastAPI.
-2. A UI cria ou recupera uma sessao.
-3. Um prompt vai para `/api/ai/scene`.
-4. O backend monta contexto com `engine-api.md` e `scene-script.md`.
-5. O provider retorna um scene script em JS.
-6. O supervisor salva a nova versao em `temp_sessions/`.
-7. `server/validator.js` valida o script.
-8. Se estiver valido, a demo aplica o script no engine.
+Presets reais ficam em `presets/` e seguem o formato:
 
-Sem IA, o projeto continua util: o motor aceita scene scripts escritos manualmente.
+```text
+presets/<id>/
+├── manifest.json
+├── scene-script.js | script.js | scene.json
+└── screenshot.png
+```
+
+Exemplos utilitarios ficam em `examples/`, incluindo:
+
+- `examples/fx-burst.scene-script.js`
+- `examples/fx-fire-water.scene-script.js`
+- `examples/fx-engine-exhaust.scene-script.js`
+- `examples/named-objects.scene-script.js`
 
 ## Endpoints Principais
 
@@ -204,26 +244,22 @@ Sem IA, o projeto continua util: o motor aceita scene scripts escritos manualmen
 - `POST /api/session/metadata`
 - `POST /api/ai/scene`
 
-## Estado Atual
-
-Hoje o repositorio ja esta mais proximo de um modelo “engine + demo”:
-
-- o runtime visual esta separado em `engine/`
-- a demo esta isolada em `demo/`
-- o servidor canonico esta em `server/server_fastapi.py`
-- a camada de controles ja nao mora mais dentro da UI
-
-O que ainda falta para tratar isso como uma biblioteca formalizada:
-
-- consolidar melhor a API publica do engine e dos controles
-- definir um entrypoint de biblioteca mais explicito
-- validar melhor alguns pontos de lifecycle e runtime fora da demo
-
 ## Documentacao
 
-- `docs/arquitetura-do-motor.md`
-- `docs/uso-com-ia.md`
-- `engine-api.md`
-- `scene-script.md`
-- `MAPA-DE-AJUSTE.md`
-- `CONTEXTO-DO-PROJETO.md`
+- [engine-api.md](engine-api.md)
+- [scene-script.md](scene-script.md)
+- [docs/arquitetura-do-motor.md](docs/arquitetura-do-motor.md)
+- [docs/uso-com-ia.md](docs/uso-com-ia.md)
+- [MAPA-DE-AJUSTE.md](MAPA-DE-AJUSTE.md)
+- [CONTEXTO-DO-PROJETO.md](CONTEXTO-DO-PROJETO.md)
+
+## Estado Atual
+
+O repositorio ja esta mais proximo de um modelo consistente de `engine + demo + supervisor + agente`.
+
+O que ainda faz sentido evoluir nas proximas iteracoes:
+
+- primitives geometricas mais gerais para objetos reconheciveis
+- quality modes `fast | balanced | high`
+- critica visual com screenshot no supervisor
+- superficie de biblioteca mais explicita fora da demo oficial

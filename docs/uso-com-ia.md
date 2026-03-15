@@ -24,6 +24,7 @@ E o sistema traduz isso para chamadas no engine, como:
 - `composeStarfield`
 - `composeOrb`
 - alteracoes em `visualState.updaters`
+- objetos nomeados para manter estabilidade entre iteracoes
 
 ## Quando faz sentido usar IA
 
@@ -94,12 +95,58 @@ Boas iteracoes:
 - `adicione uma camada de starfield bem leve`
 - `faça parecer mais tecnico e menos organico`
 
+## Objetos nomeados
+
+Os scripts novos gerados pela IA devem nomear os elementos importantes da cena.
+
+Isso ajuda o sistema a:
+
+- preservar estrutura entre versoes
+- editar partes especificas sem reescrever tudo
+- manter FX e massas principais reconheciveis
+
+Exemplos de nomes bons:
+
+- `house_main`
+- `house_roof`
+- `river_main`
+- `saturn_rings`
+- `chimney_smoke`
+- `beacon_fire`
+
+Quando fizer iteracoes, voce pode se referir a esses nomes:
+
+- `deixe o river_main mais largo`
+- `aumente o brilho de beacon_fire`
+- `reduza a densidade de forest_left`
+- `troque o material de saturn_rings`
+
+Para FX persistentes, prefira nomes assim:
+
+- `fx_chimney_smoke`
+- `fx_campfire_flames`
+- `fx_river_flow`
+- `fx_explosion_core`
+- `fx_engine_exhaust`
+
+Nesses casos, o agente deve tentar usar a FX API com `name`, por exemplo:
+
+- `spawnSmokeColumn({ name: 'fx_chimney_smoke', ... })`
+- `spawnFireJet({ name: 'fx_campfire_flames', ... })`
+- `spawnEngineExhaust({ name: 'fx_engine_exhaust', ... })`
+- `spawnWaterFlow({ name: 'fx_river_flow', ... })`
+
+Diferenca importante:
+
+- `spawnFireJet` e para fogo comum, como fogueira e tocha
+- `spawnEngineExhaust` e para exaustao de foguete ou propulsao, com chama projetada para baixo ou numa direcao explicita
+
 ## Presets e sessao
 
 O projeto ja tem presets reais:
 
 - `blank`
-- `solarSystem`
+- `solar-system`
 - `earth`
 
 Cada sessao guarda:
@@ -121,6 +168,7 @@ O backend espera um JSON assim:
   "script": "function scene(engine) { ... }\nscene.meta = { scriptVersion: '1.0.0', engineVersion: '4.2.0', sceneScriptApiVersion: '1.0.0' };\nmodule.exports = scene;",
   "style_intent": "string",
   "scene_plan": ["item"],
+  "scene_nodes": [{ "name": "river_main", "kind": "volume", "role": "midground", "notes": "Rio principal" }],
   "design_rationale": "string",
   "change_summary": ["item"],
   "technical_notes": ["item"],

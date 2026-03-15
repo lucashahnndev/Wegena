@@ -161,34 +161,69 @@ function validate(scene) {
     return true;
 }
 
-const getMockEngine = () => ({
-    version: ENGINE_VERSION,
-    sceneScriptApiVersion: SCENE_SCRIPT_API_VERSION,
-    getRuntimeInfo: () => ({ engineVersion: ENGINE_VERSION, sceneScriptApiVersion: SCENE_SCRIPT_API_VERSION }),
-    visualState: {
-        updaters: [],
-        onUpdate: null,
-        env: { rotationSpeed: 0, rotation: 0 },
-        navigation: { targetZoom: 120, targetRotation: { x: 0, y: 0 }, pan: { targetX: 0, targetY: 0 } }
-    },
-    config: { activeCount: 50000 },
-    basePositions: new Float32Array(300),
-    targetPositions: new Float32Array(300),
-    targetColors: new Float32Array(300),
-    roles: new Float32Array(100),
-    setBackground: (d) => {},
-    setFOV: (v) => { if (v < 5 || v > 175) throw new Error("Invalid FOV: " + v); },
-    setDensity: (v) => {},
-    setParticleSize: (v) => {},
-    setParticleMaterial: (v) => {},
-    setParticleRangeMaterial: (s, e, m) => {},
-    composeStarfield: () => {},
-    composeOrb: (d) => {},
-    matrixToPoints: (d) => {},
-    pathToPoints: (d) => {},
-    textToPoints: (t) => {},
-    resetNavigation: () => {}
-});
+const getMockEngine = () => {
+    const sceneNodes = {};
+    const sceneNodeOrder = [];
+    let nextRangeStart = 0;
+
+    const registerSceneNode = (name, descriptor = {}) => {
+        const node = { name, ...(descriptor || {}) };
+        sceneNodes[name] = node;
+        if (!sceneNodeOrder.includes(name)) sceneNodeOrder.push(name);
+        return node;
+    };
+
+    const allocateRange = (requestedStart = null, requestedEnd = null, fallbackCount = 256) => {
+        const start = Number.isFinite(requestedStart) ? requestedStart : nextRangeStart;
+        const end = Number.isFinite(requestedEnd) ? requestedEnd : (start + fallbackCount);
+        nextRangeStart = Math.max(nextRangeStart, end);
+        return { start, end };
+    };
+
+    return {
+        version: ENGINE_VERSION,
+        sceneScriptApiVersion: SCENE_SCRIPT_API_VERSION,
+        getRuntimeInfo: () => ({ engineVersion: ENGINE_VERSION, sceneScriptApiVersion: SCENE_SCRIPT_API_VERSION }),
+        visualState: {
+            updaters: [],
+            onUpdate: null,
+            env: { rotationSpeed: 0, rotation: 0 },
+            navigation: { targetZoom: 120, targetRotation: { x: 0, y: 0 }, pan: { targetX: 0, targetY: 0 } }
+        },
+        config: { activeCount: 50000 },
+        basePositions: new Float32Array(300),
+        targetPositions: new Float32Array(300),
+        targetColors: new Float32Array(300),
+        roles: new Float32Array(100),
+        setBackground: (d) => {},
+        setFOV: (v) => { if (v < 5 || v > 175) throw new Error("Invalid FOV: " + v); },
+        setDensity: (v) => {},
+        setParticleSize: (v) => {},
+        setParticleMaterial: (v) => {},
+        setParticleRangeMaterial: (s, e, m) => {},
+        composeStarfield: (rangeStart, rangeEnd) => allocateRange(rangeStart, rangeEnd, 600),
+        composeOrb: (d, rangeStart, rangeEnd) => allocateRange(rangeStart, rangeEnd, 1200),
+        matrixToPoints: (d) => [],
+        pathToPoints: (d) => [],
+        textToPoints: (t) => [],
+        clearSceneNodes: () => {
+            for (const key of Object.keys(sceneNodes)) delete sceneNodes[key];
+            sceneNodeOrder.length = 0;
+        },
+        registerSceneNode,
+        nameRange: (name, start, end, descriptor) => registerSceneNode(name, { start, end, ...(descriptor || {}) }),
+        getSceneNode: (name) => sceneNodes[name] || null,
+        listSceneNodes: () => sceneNodeOrder.map((name) => sceneNodes[name]).filter(Boolean),
+        clearFxFragments: () => {},
+        spawnBurst: (options) => [],
+        spawnDebris: (options) => [],
+        spawnFireJet: (options) => [],
+        spawnEngineExhaust: (options) => [],
+        spawnSmokeColumn: (options) => [],
+        spawnWaterFlow: (options) => [],
+        resetNavigation: () => {}
+    };
+};
 
 function validateSceneScriptSource(source) {
     if (typeof source !== 'string' || !source.trim()) {
